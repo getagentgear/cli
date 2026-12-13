@@ -327,7 +327,7 @@ fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" "$W/links/agx" pro --x 2>&1)
 status=$?
-if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro --x' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.6.0'; then
+if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro --x' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0'; then
     ok "dispatch 14: agx pro --x runs the stub with argv and core version"
 else
     bad "dispatch 14: status $status: $out"
@@ -360,7 +360,7 @@ else
 fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --model opus -p 'reply ok' 2>&1 | cat)
-if printf '%s' "$out" | grep -q 'pro stub: --model opus -p reply ok' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.6.0' \
+if printf '%s' "$out" | grep -q 'pro stub: --model opus -p reply ok' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0' \
     && ! printf '%s' "$out" | grep -q 'stub claude'; then
     ok "dispatch 16: with Pro installed, a plain launch goes to Pro"
 else
@@ -388,7 +388,7 @@ else
 fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --version 2>&1 | cat)
-if printf '%s' "$out" | grep -q '^AgentGear 0.6.0' && ! printf '%s' "$out" | grep -q 'pro stub'; then
+if printf '%s' "$out" | grep -q '^AgentGear 0.1.0' && ! printf '%s' "$out" | grep -q 'pro stub'; then
     ok "dispatch 16d: --version stays with the free launcher"
 else
     bad "dispatch 16d: $out"
@@ -423,7 +423,7 @@ chmod 644 "$W/download"
 out=$(cd "$W" && env -u AGENTGEAR_PRO_PATH HOME="$W/home" "$W/links/agx" pro install download --key - 2>&1)
 status=$?
 if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro install download --key -' \
-    && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.6.0' && [ -x "$W/download" ]; then
+    && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0' && [ -x "$W/download" ]; then
     ok "dispatch 18: agx pro install <file> without Pro runs the downloaded file"
 else
     bad "dispatch 18: status $status: $out"
@@ -800,7 +800,7 @@ fi
 # agx update goes to Pro. $W/pro is the stub that prints its arguments.
 out=$(AGENTGEAR_PRO_PATH="$W/pro" "$W/links/agx" update --check 2>&1)
 status=$?
-if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^pro stub: pro update --check$' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.6.0'; then
+if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^pro stub: pro update --check$' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0'; then
     ok "agx update 1: with Pro installed, agx update --check runs pro update --check"
 else
     bad "agx update 1: status $status: $out"
