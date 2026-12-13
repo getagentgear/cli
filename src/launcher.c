@@ -86,6 +86,8 @@ static int print_version(const char *argv0, const char *version_arg)
         printf("  %-14s%s (%s%s)\n", "pro:", version[0] != '\0' ? version : "installed, version unknown",
                under_home ? "~" : "", under_home ? pro + home_len : pro);
         free(pro);
+    } else {
+        printf("  %-14s%s\n", "pro:", "not installed (" AGENTGEAR_PRO_URL ")");
     }
     printf("  %-14s%s\n", "claude code:", claude != NULL ? claude : "not found");
     if (fflush(stdout) != 0) {
@@ -144,11 +146,63 @@ static void print_update_nudge(void)
             AGENTGEAR_PRO_URL, AGENTGEAR_INSTALL_LINE);
 }
 
+/* What a Pro word needs, for the nudge: "@work" needs profiles. NULL when there is nothing to name. */
+static const char *pro_feature(const char *word)
+{
+    if (word[0] == '@' || strcmp(word, "profile") == 0 || strcmp(word, "--profile") == 0) {
+        return "profiles";
+    }
+    if (is_provider_word(word) || strcmp(word, "provider") == 0) {
+        return "providers";
+    }
+    if (strcmp(word, "header") == 0) {
+        return "the header line";
+    }
+    if (strcmp(word, "sync") == 0) {
+        return "config sync";
+    }
+    return NULL;
+}
+
 static void print_pro_nudge(const char *word)
 {
-    fprintf(stderr, "agentgear: '%s' is part of AgentGear Pro. See %s\n"
-                    "To update the free launcher, run the install command again: %s\n",
-            word, AGENTGEAR_PRO_URL, AGENTGEAR_INSTALL_LINE);
+    const char *feature = pro_feature(word);
+    if (strcmp(word, "pro") == 0) {
+        fprintf(stderr, "agentgear: 'pro' is part of AgentGear Pro.");
+    } else if (feature != NULL) {
+        fprintf(stderr, "agentgear: '%s' needs AgentGear Pro (%s).", word, feature);
+    } else {
+        fprintf(stderr, "agentgear: '%s' needs AgentGear Pro.", word);
+    }
+    fprintf(stderr, " Pay what you want, from 5 USD, once: %s\n"
+                    "After buying, run: agx pro install\n",
+            AGENTGEAR_PRO_URL);
+}
+
+/* agx help: a short screen of what the free launcher and Pro add. `agx --help` stays Claude Code's. */
+static int print_help(void)
+{
+    printf("AgentGear %s: starts Claude Code without its banner.\n"
+           "\n"
+           "agx [claude-code args]     start Claude Code (arguments go to Claude Code)\n"
+           "agx -v                     versions and paths\n"
+           "agx memory setup           turn on the local memory for Claude Code\n"
+           "agx-memory --help          the memory's own commands\n"
+           "agx uninstall              remove AgentGear\n"
+           "\n"
+           "With AgentGear Pro (from 5 USD, %s):\n"
+           "agx @work                  start Claude Code with a profile\n"
+           "agx +zai                   use another provider for one session\n"
+           "agx profile | provider | header | sync | update\n"
+           "agx pro install            install Pro with your licence key\n"
+           "\n"
+           "Docs: https://getagentgear.com/docs\n",
+           AGENTGEAR_VERSION, AGENTGEAR_PRO_URL);
+    if (fflush(stdout) != 0) {
+        agx_report_error("write stdout");
+        return 1;
+    }
+    return 0;
 }
 
 static int run_downloaded_pro(char **argv)
@@ -354,6 +408,11 @@ int main(int argc, char **argv)
         }
         if (strcmp(base_name(argv0), "agx") == 0 && strcmp(argv[1], "uninstall") == 0) {
             return agx_uninstall(argc, argv);
+        }
+        /* Answered here, before Pro, so the screen is the same with Pro installed. `claude help` and
+         * `agx help <more words>` still go to Claude Code. */
+        if (strcmp(base_name(argv0), "agx") == 0 && argc == 2 && strcmp(argv[1], "help") == 0) {
+            return print_help();
         }
         if (is_pro_word(argv[1])) {
             return run_pro(argc, argv);

@@ -7,8 +7,8 @@
 #include "banner.h"
 #include "core.h"
 
-#define AGENTGEAR_VERSION "0.1.0"
-#define AGENTGEAR_PRO_URL "https://github.com/getagentgear/cli#pro"
+#define AGENTGEAR_VERSION "0.1.1"
+#define AGENTGEAR_PRO_URL "https://getagentgear.com/pro"
 #define AGENTGEAR_INSTALL_LINE "curl -fsSL https://getagentgear.com/install.sh | sh"
 
 void agx_report_error(const char *what);

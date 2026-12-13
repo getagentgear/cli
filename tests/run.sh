@@ -293,11 +293,16 @@ echo "AGENTGEAR_CORE_VERSION=${AGENTGEAR_CORE_VERSION-}"
 SCRIPT
 chmod 755 "$W/pro"
 nudge_update="agentgear: the free launcher does not update itself.
-Updating is part of AgentGear Pro. See https://github.com/getagentgear/cli#pro
+Updating is part of AgentGear Pro. See https://getagentgear.com/pro
 To update the free launcher, run the install command again: curl -fsSL https://getagentgear.com/install.sh | sh"
 
+# pro_nudge <word> [feature]: the message for a Pro word without Pro.
 pro_nudge() {
-    printf "agentgear: '%s' is part of AgentGear Pro. See https://github.com/getagentgear/cli#pro\nTo update the free launcher, run the install command again: curl -fsSL https://getagentgear.com/install.sh | sh\n" "$1"
+    case $1 in
+        pro) printf "agentgear: 'pro' is part of AgentGear Pro." ;;
+        *) if [ -n "${2-}" ]; then printf "agentgear: '%s' needs AgentGear Pro (%s)." "$1" "$2"; else printf "agentgear: '%s' needs AgentGear Pro." "$1"; fi ;;
+    esac
+    printf " Pay what you want, from 5 USD, once: https://getagentgear.com/pro\nAfter buying, run: agx pro install\n"
 }
 
 err=$("$W/links/agx" update 2>&1 >/dev/null)
@@ -327,17 +332,19 @@ fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" "$W/links/agx" pro --x 2>&1)
 status=$?
-if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro --x' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0'; then
+if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro --x' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.1'; then
     ok "dispatch 14: agx pro --x runs the stub with argv and core version"
 else
     bad "dispatch 14: status $status: $out"
 fi
 
-for args in "@work" "--profile work" "profile list" "header show" "sync status" "+zai" "provider list"; do
+for args in "@work|profiles" "--profile work|profiles" "profile list|profiles" "header show|the header line" "sync status|config sync" "+zai|providers" "provider list|providers"; do
+    feature=${args#*|}
+    args=${args%|*}
     eval "set -- $args"
     err=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" "$W/links/agx" "$@" 2>&1 >/dev/null)
     status=$?
-    if [ "$status" -eq 2 ] && [ "$err" = "$(pro_nudge "$1")" ]; then
+    if [ "$status" -eq 2 ] && [ "$err" = "$(pro_nudge "$1" "$feature")" ]; then
         ok "dispatch 15: agx $args nudges"
     else
         bad "dispatch 15: agx $args status $status: $err"
@@ -351,6 +358,42 @@ for args in "@work" "--profile work" "profile list" "header show" "sync status" 
     fi
 done
 
+for word in @work +zai pro; do
+    err=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" "$W/links/agx" "$word" 2>&1 >/dev/null)
+    status=$?
+    if [ "$status" -eq 2 ] && printf '%s' "$err" | grep -q "^agentgear: '$word' " && printf '%s' "$err" | grep -qF 'https://getagentgear.com/pro' \
+        && printf '%s' "$err" | grep -qx 'After buying, run: agx pro install' && ! printf '%s' "$err" | grep -q 'run the install command again'; then
+        ok "dispatch 15a: agx $word without Pro names the shop and agx pro install"
+    else
+        bad "dispatch 15a: agx $word status $status: $err"
+    fi
+done
+
+help_ok() {
+    printf '%s\n' "$1" | head -1 | grep -qx 'AgentGear 0.1.1: starts Claude Code without its banner.' \
+        && printf '%s' "$1" | grep -q '^agx memory setup ' && printf '%s' "$1" | grep -q '^agx pro install ' \
+        && printf '%s' "$1" | grep -qF 'With AgentGear Pro (from 5 USD, https://getagentgear.com/pro):' \
+        && [ -z "$(printf '%s\n' "$1" | awk 'length > 80')" ] && ! printf '%s' "$1" | grep -q 'stub'
+}
+h1=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" help 2>&1); r1=$?
+h2=$(AGENTGEAR_PRO_PATH="$W/pro" HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" help 2>&1); r2=$?
+if [ "$r1" -eq 0 ] && [ "$r2" -eq 0 ] && help_ok "$h1" && [ "$h1" = "$h2" ]; then
+    ok "dispatch 15c: agx help prints the same short screen with and without Pro"
+else
+    bad "dispatch 15c: $r1 [$h1] $r2 [$h2]"
+fi
+
+out=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/claude" help 2>&1 | cat)
+env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/claude" help >/dev/null 2>&1
+status=$?
+out2=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --help 2>&1 | cat)
+out3=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" help me 2>&1 | cat)
+if [ "$status" -eq 7 ] && [ "$out" = "stub claude: help" ] && [ "$out2" = "stub claude: --help" ] && [ "$out3" = "stub claude: help me" ]; then
+    ok "dispatch 15d: claude help, agx --help and agx help me still go to Claude Code"
+else
+    bad "dispatch 15d: status $status [$out] [$out2] [$out3]"
+fi
+
 out=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" '+1, go ahead' 2>&1 | cat)
 out2=$(env -u AGENTGEAR_PRO_PATH HOME="$W/home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" +Zai 2>&1 | cat)
 if printf '%s' "$out" | grep -q 'stub claude: +1, go ahead' && printf '%s' "$out2" | grep -q 'stub claude: +Zai'; then
@@ -360,7 +403,7 @@ else
 fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --model opus -p 'reply ok' 2>&1 | cat)
-if printf '%s' "$out" | grep -q 'pro stub: --model opus -p reply ok' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0' \
+if printf '%s' "$out" | grep -q 'pro stub: --model opus -p reply ok' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.1' \
     && ! printf '%s' "$out" | grep -q 'stub claude'; then
     ok "dispatch 16: with Pro installed, a plain launch goes to Pro"
 else
@@ -388,7 +431,7 @@ else
 fi
 
 out=$(AGENTGEAR_PRO_PATH="$W/pro" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --version 2>&1 | cat)
-if printf '%s' "$out" | grep -q '^AgentGear 0.1.0' && ! printf '%s' "$out" | grep -q 'pro stub'; then
+if printf '%s' "$out" | grep -q '^AgentGear 0.1.1' && ! printf '%s' "$out" | grep -q 'pro stub'; then
     ok "dispatch 16d: --version stays with the free launcher"
 else
     bad "dispatch 16d: $out"
@@ -404,8 +447,8 @@ took=$(( $(date +%s) - start ))
 v3=$(AGENTGEAR_PRO_PATH="$W/nothing-here" HOME="$W/no-home" AGENTGEAR_CLAUDE_PATH="$W/stubclaude" "$W/links/agx" --version 2>&1 | cat)
 if [ "$(printf '%s\n' "$v1" | sed -n 3p)" = "  pro:          4.5.6 ($W/vpro)" ] \
     && printf '%s\n' "$v2" | grep -qx "  pro:          installed, version unknown ($W/slowpro)" && [ "$took" -le 6 ] \
-    && ! printf '%s' "$v3" | grep -q 'pro:'; then
-    ok "dispatch 16e: --version names the installed Pro and its version, gives up on a Pro that hangs, and says nothing without Pro"
+    && printf '%s\n' "$v3" | grep -qx '  pro:          not installed (https://getagentgear.com/pro)'; then
+    ok "dispatch 16e: --version names the installed Pro and its version, gives up on a Pro that hangs, and says where to get Pro without it"
 else
     bad "dispatch 16e: [$v1] [$v2] took=$took [$v3]"
 fi
@@ -423,7 +466,7 @@ chmod 644 "$W/download"
 out=$(cd "$W" && env -u AGENTGEAR_PRO_PATH HOME="$W/home" "$W/links/agx" pro install download --key - 2>&1)
 status=$?
 if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q 'pro stub: pro install download --key -' \
-    && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0' && [ -x "$W/download" ]; then
+    && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.1' && [ -x "$W/download" ]; then
     ok "dispatch 18: agx pro install <file> without Pro runs the downloaded file"
 else
     bad "dispatch 18: status $status: $out"
@@ -800,7 +843,7 @@ fi
 # agx update goes to Pro. $W/pro is the stub that prints its arguments.
 out=$(AGENTGEAR_PRO_PATH="$W/pro" "$W/links/agx" update --check 2>&1)
 status=$?
-if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^pro stub: pro update --check$' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.0'; then
+if [ "$status" -eq 0 ] && printf '%s' "$out" | grep -q '^pro stub: pro update --check$' && printf '%s' "$out" | grep -q 'AGENTGEAR_CORE_VERSION=0.1.1'; then
     ok "agx update 1: with Pro installed, agx update --check runs pro update --check"
 else
     bad "agx update 1: status $status: $out"
@@ -1355,7 +1398,7 @@ chmod 755 "$W/fake-pro"
 mf=$(HOME="$MH" AGENTGEAR_PRO_PATH="$W/fake-pro" "$AGX" memory connect x https://x 2>&1)
 mh=$(HOME="$MH" "$AGX" memory 2>&1)
 mn=$(HOME="$MH" AGENTGEAR_MEMORY_PATH="$W/no-such" PATH=/nonexistent "$AGX" memory stats 2>&1); r5=$?
-if [ "$r1" -eq 0 ] && printf '%s' "$mq" | grep -qx "store:       $(cd "$(dirname "$DB")" && pwd -P)/default.db" && [ "$r2" -eq 2 ] && printf '%s' "$mp" | grep -q "'agx memory' is part of AgentGear Pro" \
+if [ "$r1" -eq 0 ] && printf '%s' "$mq" | grep -qx "store:       $(cd "$(dirname "$DB")" && pwd -P)/default.db" && [ "$r2" -eq 2 ] && printf '%s' "$mp" | grep -qx "agentgear: 'agx memory' needs AgentGear Pro. Pay what you want, from 5 USD, once: https://getagentgear.com/pro" \
     && [ "$mf" = "pro: memory connect x https://x" ] && printf '%s' "$mh" | grep -q '^usage: agx-memory' \
     && [ "$r5" -eq 1 ] && printf '%s' "$mn" | grep -q 'agx-memory is not installed'; then
     ok "memory 10: agx memory runs agx-memory next to agx without Pro, hands everything to Pro when installed, and names Pro-only verbs"

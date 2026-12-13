@@ -135,7 +135,7 @@ claude update
 which Claude Code it found. Claude Code's own version follows:
 
 ```
-AgentGear 0.1.0
+AgentGear 0.1.1
   launcher:     /usr/local/sbin/claude
   pro:          0.3.0 (~/.agentgear/pro)
   claude code:  /home/you/.local/bin/claude
