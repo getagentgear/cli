@@ -2,9 +2,9 @@
 #ifdef __APPLE__
 #define _DARWIN_C_SOURCE
 #endif
-/* qc-memory: a memory for Claude Code that lives on this computer. `serve` speaks MCP over stdio;
+/* agx-memory: a memory for Claude Code that lives on this computer. `serve` speaks MCP over stdio;
  * the other verbs let the user see and delete what was saved. */
-#include "../quietclaude.h"
+#include "../agentgear.h"
 #include "store.h"
 #include "tools.h"
 #include "vendor/cJSON.h"
@@ -28,15 +28,15 @@
 static const char *const PROTOCOLS[] = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 
 static const char USAGE[] =
-    "usage: qc-memory serve [--store <name>]       MCP server for Claude Code (stdio)\n"
-    "       qc-memory search <words> [--limit n]   find memories\n"
-    "       qc-memory show <id>                    every field of one memory\n"
-    "       qc-memory forget <id> [--yes]          delete one memory\n"
-    "       qc-memory stats                        where the store is and what is in it\n"
-    "       qc-memory export <file>                every memory to a new JSON file\n"
-    "       qc-memory import <file> [--force]      memories from an export (qc-memory or Mnemosyne)\n"
-    "       qc-memory setup [--remove] [--yes]     add it to Claude Code (claude mcp add), or take it out\n"
-    "Every verb takes --store <name> (default: default). Stores live in ~/.quietclaude/memory/.\n";
+    "usage: agx-memory serve [--store <name>]       MCP server for Claude Code (stdio)\n"
+    "       agx-memory search <words> [--limit n]   find memories\n"
+    "       agx-memory show <id>                    every field of one memory\n"
+    "       agx-memory forget <id> [--yes]          delete one memory\n"
+    "       agx-memory stats                        where the store is and what is in it\n"
+    "       agx-memory export <file>                every memory to a new JSON file\n"
+    "       agx-memory import <file> [--force]      memories from an export (agx-memory or Mnemosyne)\n"
+    "       agx-memory setup [--remove] [--yes]     add it to Claude Code (claude mcp add), or take it out\n"
+    "Every verb takes --store <name> (default: default). Stores live in ~/.agentgear/memory/.\n";
 
 /* ---------- paths ---------- */
 
@@ -66,12 +66,12 @@ static int private_dir(const char *path)
 static int memory_dir(char *out, size_t cap)
 {
     if (home_dir() == NULL) {
-        snprintf(out, cap, "~/.quietclaude/memory");
+        snprintf(out, cap, "~/.agentgear/memory");
         errno = ENOENT;
         return -1;
     }
     char top[4096];
-    snprintf(top, sizeof top, "%s/.quietclaude", home_dir());
+    snprintf(top, sizeof top, "%s/.agentgear", home_dir());
     snprintf(out, cap, "%s/memory", top);
     if (private_dir(top) != 0 || private_dir(out) != 0) {
         return -1;
@@ -101,7 +101,7 @@ static FILE *g_log;
 static void log_open(const char *dir)
 {
     char path[4300];
-    snprintf(path, sizeof path, "%s/qc-memory.log", dir);
+    snprintf(path, sizeof path, "%s/agx-memory.log", dir);
     struct stat st;
     const char *mode = lstat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > LOG_MAX ? "w" : "a";
     mode_t old = umask(077);
@@ -170,7 +170,7 @@ static const char *negotiate(const cJSON *params)
     return PROTOCOLS[1];
 }
 
-static void handle(qc_memory_store *store, const char *open_error, const cJSON *msg)
+static void handle(agx_memory_store *store, const char *open_error, const cJSON *msg)
 {
     const cJSON *id = cJSON_GetObjectItemCaseSensitive(msg, "id");
     const cJSON *method = cJSON_GetObjectItemCaseSensitive(msg, "method");
@@ -193,8 +193,8 @@ static void handle(qc_memory_store *store, const char *open_error, const cJSON *
         cJSON *tools = cJSON_AddObjectToObject(caps, "tools");
         cJSON_AddFalseToObject(tools, "listChanged");
         cJSON *info = cJSON_AddObjectToObject(result, "serverInfo");
-        cJSON_AddStringToObject(info, "name", "qc-memory");
-        cJSON_AddStringToObject(info, "version", QUIETCLAUDE_VERSION);
+        cJSON_AddStringToObject(info, "name", "agx-memory");
+        cJSON_AddStringToObject(info, "version", AGENTGEAR_VERSION);
         cJSON_AddStringToObject(result, "instructions",
                                 "Long-term memory stored on this computer. Search it with mnemosyne_recall (keywords) "
                                 "at the start of a task; save durable facts with mnemosyne_remember; never save secrets.");
@@ -206,7 +206,7 @@ static void handle(qc_memory_store *store, const char *open_error, const cJSON *
     } else if (strcmp(m, "tools/list") == 0) {
         cJSON *r = reply(id);
         cJSON *result = cJSON_AddObjectToObject(r, "result");
-        cJSON_AddItemToObject(result, "tools", qc_tools_list());
+        cJSON_AddItemToObject(result, "tools", agx_tools_list());
         send_message(r);
     } else if (strcmp(m, "tools/call") == 0) {
         const cJSON *name = cJSON_GetObjectItemCaseSensitive(params, "name");
@@ -222,7 +222,7 @@ static void handle(qc_memory_store *store, const char *open_error, const cJSON *
             cJSON_AddStringToObject(out, "status", "error");
             cJSON_AddStringToObject(out, "error", open_error);
         } else {
-            out = qc_tool_call(store, name->valuestring, cJSON_GetObjectItemCaseSensitive(params, "arguments"), &is_error);
+            out = agx_tool_call(store, name->valuestring, cJSON_GetObjectItemCaseSensitive(params, "arguments"), &is_error);
         }
         if (out == NULL) {
             send_error(id, -32602, "unknown tool");
@@ -247,7 +247,7 @@ static void handle(qc_memory_store *store, const char *open_error, const cJSON *
     }
 }
 
-static int serve(qc_memory_store *store, const char *open_error)
+static int serve(agx_memory_store *store, const char *open_error)
 {
     char *line = NULL;
     size_t cap = 0;
@@ -274,10 +274,10 @@ static int serve(qc_memory_store *store, const char *open_error)
 
 /* ---------- command line ---------- */
 
-static void print_row(const qc_memory *m)
+static void print_row(const agx_memory *m)
 {
     char text[81];
-    qc_cut_utf8(m->content, 80, text, sizeof text);
+    agx_cut_utf8(m->content, 80, text, sizeof text);
     for (char *p = text; *p != '\0'; p++) {
         if (*p == '\n' || *p == '\r' || *p == '\t') {
             *p = ' ';
@@ -286,11 +286,11 @@ static void print_row(const qc_memory *m)
     printf("%-16s  %.10s  %.2f  %s\n", m->id, m->created_at, m->importance, text);
 }
 
-static int cmd_search(qc_memory_store *store, const char *words, int limit)
+static int cmd_search(agx_memory_store *store, const char *words, int limit)
 {
-    qc_memory_list found;
-    if (qc_store_search(store, words, limit, 0.3, 0.2, &found) != 0) {
-        fprintf(stderr, "qc-memory: %s\n", qc_store_error());
+    agx_memory_list found;
+    if (agx_store_search(store, words, limit, 0.3, 0.2, &found) != 0) {
+        fprintf(stderr, "agx-memory: %s\n", agx_store_error());
         return 1;
     }
     if (found.count == 0) {
@@ -299,23 +299,23 @@ static int cmd_search(qc_memory_store *store, const char *words, int limit)
     for (size_t i = 0; i < found.count; i++) {
         print_row(&found.items[i]);
     }
-    qc_memory_list_free(&found);
+    agx_memory_list_free(&found);
     return 0;
 }
 
-static int cmd_show(qc_memory_store *store, const char *id)
+static int cmd_show(agx_memory_store *store, const char *id)
 {
-    qc_memory m;
-    int rc = qc_store_get(store, id, &m);
+    agx_memory m;
+    int rc = agx_store_get(store, id, &m);
     if (rc != 0) {
-        fprintf(stderr, "qc-memory: %s\n", rc > 0 ? "no memory with that id" : qc_store_error());
+        fprintf(stderr, "agx-memory: %s\n", rc > 0 ? "no memory with that id" : agx_store_error());
         return 1;
     }
     printf("id:          %s\ncreated:     %s\nsource:      %s\nimportance:  %.2f\nveracity:    %s\nscope:       %s\n", m.id,
            m.created_at, m.source, m.importance, m.veracity, m.scope);
     printf("valid until: %s\ninvalidated: %s\nreplaced by: %s\nmetadata:    %s\n\n%s\n", m.valid_until ? m.valid_until : "-",
            m.invalidated_at ? m.invalidated_at : "-", m.superseded_by ? m.superseded_by : "-", m.metadata, m.content);
-    qc_memory_free(&m);
+    agx_memory_free(&m);
     return 0;
 }
 
@@ -333,45 +333,45 @@ static int ask_yes(const char *question)
     return yes;
 }
 
-static int cmd_forget(qc_memory_store *store, const char *id, int yes)
+static int cmd_forget(agx_memory_store *store, const char *id, int yes)
 {
-    qc_memory m;
-    int rc = qc_store_get(store, id, &m);
+    agx_memory m;
+    int rc = agx_store_get(store, id, &m);
     if (rc != 0) {
-        fprintf(stderr, "qc-memory: %s\n", rc > 0 ? "no memory with that id" : qc_store_error());
+        fprintf(stderr, "agx-memory: %s\n", rc > 0 ? "no memory with that id" : agx_store_error());
         return 1;
     }
     if (!yes) {
         char preview[81];
-        qc_cut_utf8(m.content, 80, preview, sizeof preview);
+        agx_cut_utf8(m.content, 80, preview, sizeof preview);
         char question[256];
         snprintf(question, sizeof question, "Forget \"%s\"? [y/N] ", preview);
         int answer = ask_yes(question);
         if (answer < 0) {
-            fprintf(stderr, "qc-memory: forget needs --yes when there is no terminal.\n");
-            qc_memory_free(&m);
+            fprintf(stderr, "agx-memory: forget needs --yes when there is no terminal.\n");
+            agx_memory_free(&m);
             return 1;
         }
         if (!answer) {
             printf("Nothing deleted.\n");
-            qc_memory_free(&m);
+            agx_memory_free(&m);
             return 0;
         }
     }
-    qc_memory_free(&m);
-    if (qc_store_forget(store, id) < 0) {
-        fprintf(stderr, "qc-memory: %s\n", qc_store_error());
+    agx_memory_free(&m);
+    if (agx_store_forget(store, id) < 0) {
+        fprintf(stderr, "agx-memory: %s\n", agx_store_error());
         return 1;
     }
     printf("Forgotten.\n");
     return 0;
 }
 
-static int cmd_stats(qc_memory_store *store, const char *path)
+static int cmd_stats(agx_memory_store *store, const char *path)
 {
-    qc_store_stats s;
-    if (qc_store_stats_get(store, &s) != 0) {
-        fprintf(stderr, "qc-memory: %s\n", qc_store_error());
+    agx_store_stats s;
+    if (agx_store_stats_get(store, &s) != 0) {
+        fprintf(stderr, "agx-memory: %s\n", agx_store_error());
         return 1;
     }
     struct stat st;
@@ -379,12 +379,12 @@ static int cmd_stats(qc_memory_store *store, const char *path)
     printf("store:       %s\nsize:        %ld KB\nmemories:    %ld (%ld outdated)\n", path, (size + 1023) / 1024, s.valid,
            s.invalidated);
     printf("oldest:      %s\nnewest:      %s\nschema:      %d\n", s.oldest[0] ? s.oldest : "-", s.newest[0] ? s.newest : "-",
-           qc_store_schema_version(store));
+           agx_store_schema_version(store));
     return 0;
 }
 
 /* export and import share the MCP tools' code and file format. */
-static int cmd_tool(qc_memory_store *store, const char *tool, const char *key, const char *file, int force)
+static int cmd_tool(agx_memory_store *store, const char *tool, const char *key, const char *file, int force)
 {
     char absolute[4200];
     if (file[0] == '/') {
@@ -392,7 +392,7 @@ static int cmd_tool(qc_memory_store *store, const char *tool, const char *key, c
     } else {
         char cwd[4096];
         if (getcwd(cwd, sizeof cwd) == NULL) {
-            perror("qc-memory: getcwd");
+            perror("agx-memory: getcwd");
             return 1;
         }
         snprintf(absolute, sizeof absolute, "%s/%s", cwd, file);
@@ -403,11 +403,11 @@ static int cmd_tool(qc_memory_store *store, const char *tool, const char *key, c
         cJSON_AddTrueToObject(args, "force");
     }
     int is_error = 0;
-    cJSON *out = qc_tool_call(store, tool, args, &is_error);
+    cJSON *out = agx_tool_call(store, tool, args, &is_error);
     cJSON_Delete(args);
     const cJSON *error = cJSON_GetObjectItemCaseSensitive(out, "error");
     if (is_error) {
-        fprintf(stderr, "qc-memory: %s\n", cJSON_IsString(error) ? error->valuestring : "failed");
+        fprintf(stderr, "agx-memory: %s\n", cJSON_IsString(error) ? error->valuestring : "failed");
     } else if (strcmp(tool, "mnemosyne_export") == 0) {
         printf("Exported %d memories to %s (mode 600).\n",
                (int)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(out, "count")), absolute);
@@ -440,12 +440,12 @@ static int run_claude(char *const args[])
     fflush(stdout);
     pid_t pid = fork();
     if (pid < 0) {
-        perror("qc-memory: fork");
+        perror("agx-memory: fork");
         return 1;
     }
     if (pid == 0) {
         execvp(args[0], args);
-        fprintf(stderr, "qc-memory: cannot run claude: %s. Is Claude Code installed?\n", strerror(errno));
+        fprintf(stderr, "agx-memory: cannot run claude: %s. Is Claude Code installed?\n", strerror(errno));
         _exit(127);
     }
     int status = 0;
@@ -458,11 +458,11 @@ static int cmd_setup(int remove, int yes)
 {
     char *self = self_path();
     if (self == NULL) {
-        fprintf(stderr, "qc-memory: cannot find where qc-memory itself is installed.\n");
+        fprintf(stderr, "agx-memory: cannot find where agx-memory itself is installed.\n");
         return 1;
     }
-    char *add[] = { "claude", "mcp", "add", "--scope", "user", "qc-memory", "--", self, "serve", NULL };
-    char *del[] = { "claude", "mcp", "remove", "--scope", "user", "qc-memory", NULL };
+    char *add[] = { "claude", "mcp", "add", "--scope", "user", "agx-memory", "--", self, "serve", NULL };
+    char *del[] = { "claude", "mcp", "remove", "--scope", "user", "agx-memory", NULL };
     char *const *args = remove ? del : add;
     printf("This runs Claude Code's own command:\n  ");
     for (int i = 0; args[i] != NULL; i++) {
@@ -470,15 +470,15 @@ static int cmd_setup(int remove, int yes)
     }
     printf("\n");
     if (remove) {
-        printf("Claude Code then stops starting qc-memory. Your memories stay in ~/.quietclaude/memory.\n");
+        printf("Claude Code then stops starting agx-memory. Your memories stay in ~/.agentgear/memory.\n");
     } else {
-        printf("Claude Code then starts qc-memory in every session, so Claude can save and search memories\n"
-               "on this computer (in ~/.quietclaude/memory). Nothing leaves this computer.\n");
+        printf("Claude Code then starts agx-memory in every session, so Claude can save and search memories\n"
+               "on this computer (in ~/.agentgear/memory). Nothing leaves this computer.\n");
     }
     if (!yes) {
         int answer = ask_yes("Go ahead? [y/N] ");
         if (answer < 0) {
-            fprintf(stderr, "qc-memory: setup needs --yes when there is no terminal.\n");
+            fprintf(stderr, "agx-memory: setup needs --yes when there is no terminal.\n");
             free(self);
             return 1;
         }
@@ -491,7 +491,7 @@ static int cmd_setup(int remove, int yes)
     int rc = run_claude(args);
     free(self);
     if (rc != 0) {
-        fprintf(stderr, "qc-memory: claude mcp %s did not succeed (exit %d).\n", remove ? "remove" : "add", rc);
+        fprintf(stderr, "agx-memory: claude mcp %s did not succeed (exit %d).\n", remove ? "remove" : "add", rc);
         return 1;
     }
     printf(remove ? "Removed from Claude Code.\n"
@@ -506,7 +506,7 @@ int main(int argc, char **argv)
         return argc < 2 ? 2 : 0;
     }
     if (strcmp(argv[1], "--version") == 0 || strcmp(argv[1], "version") == 0) {
-        printf("qc-memory %s (SQLite store)\n", QUIETCLAUDE_VERSION);
+        printf("agx-memory %s (SQLite store)\n", AGENTGEAR_VERSION);
         return 0;
     }
     const char *verb = argv[1];
@@ -553,32 +553,32 @@ int main(int argc, char **argv)
         return 2;
     }
     if (!store_name_ok(store_name)) {
-        fprintf(stderr, "qc-memory: '%s' is not a store name: use 1 to 32 of a-z, 0-9 and -.\n", store_name);
+        fprintf(stderr, "agx-memory: '%s' is not a store name: use 1 to 32 of a-z, 0-9 and -.\n", store_name);
         return 2;
     }
     char dir[4200];
     if (memory_dir(dir, sizeof dir) != 0) {
-        fprintf(stderr, "qc-memory: cannot use %s: %s\n", dir, strerror(errno));
+        fprintf(stderr, "agx-memory: cannot use %s: %s\n", dir, strerror(errno));
         return 1;
     }
     char path[4300];
     snprintf(path, sizeof path, "%s/%s.db", dir, store_name);
-    qc_memory_store *store = NULL;
-    int opened = qc_store_open(path, &store);
+    agx_memory_store *store = NULL;
+    int opened = agx_store_open(path, &store);
     if (strcmp(verb, "serve") == 0) {
         log_open(dir);
         log_line(opened == 0 ? "start %s" : "start %s failed", path);
         char open_error[600];
-        snprintf(open_error, sizeof open_error, "the memory store cannot be opened: %s", opened == 0 ? "" : qc_store_error());
+        snprintf(open_error, sizeof open_error, "the memory store cannot be opened: %s", opened == 0 ? "" : agx_store_error());
         if (opened != 0) {
             log_line("%s", open_error);
         }
         int rc = serve(store, open_error);
-        qc_store_close(store);
+        agx_store_close(store);
         return rc;
     }
     if (opened != 0) {
-        fprintf(stderr, "qc-memory: %s\n", qc_store_error());
+        fprintf(stderr, "agx-memory: %s\n", agx_store_error());
         return 1;
     }
     int rc;
@@ -601,6 +601,6 @@ int main(int argc, char **argv)
     } else {
         rc = cmd_tool(store, "mnemosyne_import", "input_path", positional[0], force);
     }
-    qc_store_close(store);
+    agx_store_close(store);
     return rc;
 }

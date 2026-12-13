@@ -1,4 +1,4 @@
-"""A stand-in for dl.quietclaude.com. Serves /pro/download/<asset> from a folder, gated by the key.
+"""A stand-in for dl.getagentgear.com. Serves /pro/download/<asset> from a folder, gated by the key.
 
 Keys by prefix: VALID- serves the file, BAD- gets 403, LIMIT- gets 429 for the program (the checksum
 files stay free, like the real server), DOWN- gets 503, NOREL- gets 404. A missing key is 403.
@@ -36,7 +36,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(503, b"licence service unavailable\n")
         if key.startswith("NOREL-"):
             return self.reply(404, b"no release yet\n")
-        if key.startswith("LIMIT-") and name.startswith("quietclaude-pro-"):
+        if key.startswith("LIMIT-") and name.startswith("agentgear-pro-"):
             return self.reply(429, b"too many downloads today for this key\n")
         if not key.startswith(("VALID-", "LIMIT-")):
             return self.reply(403, b"this licence key is not valid\n")

@@ -18,20 +18,20 @@ static const uint8_t START_PREFIX[] = { 0x1b, '[', '3', '8', ';', '5', ';' };
 static const uint8_t LEFT_HALF_BLOCK[] = { 0xe2, 0x96, 0x90 };
 static const char KEY_TEXT[] = "ClaudeCodev";
 
-static void emit(qc_filter *f, qc_event_kind kind, const uint8_t *data, size_t len)
+static void emit(agx_filter *f, agx_event_kind kind, const uint8_t *data, size_t len)
 {
-    if (len > 0 || kind == QC_EV_DISARMED) {
+    if (len > 0 || kind == AGX_EV_DISARMED) {
         f->emit(f->ctx, kind, data, len);
     }
 }
 
-static void disarm(qc_filter *f, qc_watch_state state, const char *reason)
+static void disarm(agx_filter *f, agx_watch_state state, const char *reason)
 {
     f->watch = state;
-    emit(f, QC_EV_DISARMED, (const uint8_t *)reason, strlen(reason) + 1);
+    emit(f, AGX_EV_DISARMED, (const uint8_t *)reason, strlen(reason) + 1);
 }
 
-static void begin_line(qc_filter *f, int line_no)
+static void begin_line(agx_filter *f, int line_no)
 {
     f->line_no = line_no;
     f->scan = SCAN_START;
@@ -42,7 +42,7 @@ static void begin_line(qc_filter *f, int line_no)
     f->text_overflow = 0;
 }
 
-static void begin_candidate(qc_filter *f, uint64_t now_ms)
+static void begin_candidate(agx_filter *f, uint64_t now_ms)
 {
     f->holding = 1;
     f->held_len = 0;
@@ -51,20 +51,20 @@ static void begin_candidate(qc_filter *f, uint64_t now_ms)
     begin_line(f, 1);
 }
 
-static void stop_holding(qc_filter *f)
+static void stop_holding(agx_filter *f)
 {
     f->holding = 0;
     f->held_len = 0;
     f->recognised_end = 0;
 }
 
-static void release_unchanged(qc_filter *f, size_t len)
+static void release_unchanged(agx_filter *f, size_t len)
 {
-    emit(f, QC_EV_OUTPUT, f->held, len);
+    emit(f, AGX_EV_OUTPUT, f->held, len);
     stop_holding(f);
 }
 
-static void add_text(qc_filter *f, uint8_t b)
+static void add_text(agx_filter *f, uint8_t b)
 {
     if (f->line_no != 1) {
         return;
@@ -81,7 +81,7 @@ static int is_digit(uint8_t b)
     return b >= '0' && b <= '9';
 }
 
-static int scan_byte(qc_filter *f, uint8_t b)
+static int scan_byte(agx_filter *f, uint8_t b)
 {
     switch (f->scan) {
     case SCAN_START:
@@ -169,7 +169,7 @@ static size_t version_length(const uint8_t *s, size_t len)
     return i;
 }
 
-static int line1_is_key(const qc_filter *f)
+static int line1_is_key(const agx_filter *f)
 {
     const size_t key_len = sizeof KEY_TEXT - 1;
     if (f->text_overflow || f->text_len < key_len) {
@@ -192,17 +192,17 @@ static int line1_is_key(const qc_filter *f)
     return 0;
 }
 
-static void remove_recognised(qc_filter *f, size_t recognised, size_t total)
+static void remove_recognised(agx_filter *f, size_t recognised, size_t total)
 {
-    emit(f, QC_EV_REMOVED, f->held, recognised);
-    emit(f, QC_EV_OUTPUT, f->held + recognised, total - recognised);
+    emit(f, AGX_EV_REMOVED, f->held, recognised);
+    emit(f, AGX_EV_OUTPUT, f->held + recognised, total - recognised);
     stop_holding(f);
-    disarm(f, QC_WATCH_REMOVED, "banner removed");
+    disarm(f, AGX_WATCH_REMOVED, "banner removed");
 }
 
-static void process_byte(qc_filter *f, uint8_t b, uint64_t now_ms);
+static void process_byte(agx_filter *f, uint8_t b, uint64_t now_ms);
 
-static void hold_byte(qc_filter *f, uint8_t b, uint64_t now_ms)
+static void hold_byte(agx_filter *f, uint8_t b, uint64_t now_ms)
 {
     f->held[f->held_len++] = b;
     f->last_held_ms = now_ms;
@@ -231,95 +231,95 @@ static void hold_byte(qc_filter *f, uint8_t b, uint64_t now_ms)
         begin_line(f, f->line_no + 1);
         return;
     }
-    if (f->held_len > QC_HOLD_LIMIT) {
+    if (f->held_len > AGX_HOLD_LIMIT) {
         release_unchanged(f, f->held_len);
     }
 }
 
-static void process_byte(qc_filter *f, uint8_t b, uint64_t now_ms)
+static void process_byte(agx_filter *f, uint8_t b, uint64_t now_ms)
 {
     if (f->holding) {
         hold_byte(f, b, now_ms);
-    } else if (f->watch == QC_WATCH_ARMED && b == 0x1b) {
+    } else if (f->watch == AGX_WATCH_ARMED && b == 0x1b) {
         begin_candidate(f, now_ms);
         hold_byte(f, b, now_ms);
     } else {
-        emit(f, QC_EV_OUTPUT, &b, 1);
+        emit(f, AGX_EV_OUTPUT, &b, 1);
     }
 }
 
-void qc_filter_init(qc_filter *f, qc_event_fn emit_fn, void *ctx, uint64_t now_ms)
+void agx_filter_init(agx_filter *f, agx_event_fn emit_fn, void *ctx, uint64_t now_ms)
 {
     memset(f, 0, sizeof *f);
     f->emit = emit_fn;
     f->ctx = ctx;
-    f->watch = QC_WATCH_ARMED;
+    f->watch = AGX_WATCH_ARMED;
     f->armed_at_ms = now_ms;
 }
 
-void qc_filter_tick(qc_filter *f, uint64_t now_ms)
+void agx_filter_tick(agx_filter *f, uint64_t now_ms)
 {
-    if (f->holding && now_ms - f->last_held_ms >= QC_HOLD_TIMEOUT_MS) {
+    if (f->holding && now_ms - f->last_held_ms >= AGX_HOLD_TIMEOUT_MS) {
         release_unchanged(f, f->held_len);
     }
-    if (!f->holding && f->watch == QC_WATCH_ARMED && now_ms - f->armed_at_ms >= QC_ARM_WINDOW_MS) {
-        disarm(f, QC_WATCH_TIMED_OUT, "timeout");
+    if (!f->holding && f->watch == AGX_WATCH_ARMED && now_ms - f->armed_at_ms >= AGX_ARM_WINDOW_MS) {
+        disarm(f, AGX_WATCH_TIMED_OUT, "timeout");
     }
 }
 
-void qc_filter_feed(qc_filter *f, const uint8_t *data, size_t len, uint64_t now_ms)
+void agx_filter_feed(agx_filter *f, const uint8_t *data, size_t len, uint64_t now_ms)
 {
-    qc_filter_tick(f, now_ms);
+    agx_filter_tick(f, now_ms);
 
     size_t run_start = 0;
     for (size_t i = 0; i < len; i++) {
-        if (!f->holding && !(f->watch == QC_WATCH_ARMED && data[i] == 0x1b)) {
+        if (!f->holding && !(f->watch == AGX_WATCH_ARMED && data[i] == 0x1b)) {
             continue;
         }
-        emit(f, QC_EV_OUTPUT, data + run_start, i - run_start);
+        emit(f, AGX_EV_OUTPUT, data + run_start, i - run_start);
         process_byte(f, data[i], now_ms);
         run_start = i + 1;
     }
-    emit(f, QC_EV_OUTPUT, data + run_start, len - run_start);
+    emit(f, AGX_EV_OUTPUT, data + run_start, len - run_start);
 }
 
-void qc_filter_keystroke(qc_filter *f, uint64_t now_ms)
+void agx_filter_keystroke(agx_filter *f, uint64_t now_ms)
 {
-    if (f->watch != QC_WATCH_REMOVED) {
-        f->watch = QC_WATCH_ARMED;
+    if (f->watch != AGX_WATCH_REMOVED) {
+        f->watch = AGX_WATCH_ARMED;
         f->armed_at_ms = now_ms;
     }
 }
 
-void qc_filter_resize(qc_filter *f, uint64_t now_ms)
+void agx_filter_resize(agx_filter *f, uint64_t now_ms)
 {
-    f->watch = QC_WATCH_ARMED;
+    f->watch = AGX_WATCH_ARMED;
     f->armed_at_ms = now_ms;
 }
 
-int qc_filter_wait_ms(const qc_filter *f, uint64_t now_ms)
+int agx_filter_wait_ms(const agx_filter *f, uint64_t now_ms)
 {
     uint64_t elapsed;
     uint64_t limit;
     if (f->holding) {
         elapsed = now_ms - f->last_held_ms;
-        limit = QC_HOLD_TIMEOUT_MS;
-    } else if (f->watch == QC_WATCH_ARMED) {
+        limit = AGX_HOLD_TIMEOUT_MS;
+    } else if (f->watch == AGX_WATCH_ARMED) {
         elapsed = now_ms - f->armed_at_ms;
-        limit = QC_ARM_WINDOW_MS;
+        limit = AGX_ARM_WINDOW_MS;
     } else {
         return -1;
     }
     return elapsed >= limit ? 0 : (int)(limit - elapsed);
 }
 
-void qc_filter_finish(qc_filter *f, uint64_t now_ms)
+void agx_filter_finish(agx_filter *f, uint64_t now_ms)
 {
     (void)now_ms;
     if (f->holding) {
         release_unchanged(f, f->held_len);
     }
-    if (f->watch == QC_WATCH_ARMED) {
-        disarm(f, QC_WATCH_TIMED_OUT, "exit");
+    if (f->watch == AGX_WATCH_ARMED) {
+        disarm(f, AGX_WATCH_TIMED_OUT, "exit");
     }
 }

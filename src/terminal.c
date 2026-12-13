@@ -5,7 +5,7 @@
 #define _DARWIN_C_SOURCE
 #endif
 #include "banner.h"
-#include "quietclaude.h"
+#include "agentgear.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -82,10 +82,10 @@ static int forward_bytes(int fd, const uint8_t *data, size_t len)
     return 0;
 }
 
-static void debug_removed(const qc_bridge_sink *b, const uint8_t *data, size_t len)
+static void debug_removed(const agx_bridge_sink *b, const uint8_t *data, size_t len)
 {
     const char *eol = b->stderr_is_tty ? "\r\n" : "\n";
-    fprintf(stderr, "[quietclaude] removed banner: %zu bytes%s", len, eol);
+    fprintf(stderr, "[agentgear] removed banner: %zu bytes%s", len, eol);
     int at_line_start = 1;
     for (size_t i = 0; i < len; i++) {
         at_line_start = 0;
@@ -112,22 +112,22 @@ static void debug_removed(const qc_bridge_sink *b, const uint8_t *data, size_t l
     fflush(stderr);
 }
 
-static void sink_write(qc_bridge_sink *b, const uint8_t *data, size_t len)
+static void sink_write(agx_bridge_sink *b, const uint8_t *data, size_t len)
 {
     if (b->output_errno == 0 && len > 0 && b->write(b->io, data, len) != 0) {
         b->output_errno = errno != 0 ? errno : EIO;
     }
 }
 
-void qc_bridge_event(void *sink, qc_event_kind kind, const uint8_t *data, size_t len)
+void agx_bridge_event(void *sink, agx_event_kind kind, const uint8_t *data, size_t len)
 {
-    qc_bridge_sink *b = sink;
-    const qc_launch_options *o = b->options;
+    agx_bridge_sink *b = sink;
+    const agx_launch_options *o = b->options;
     switch (kind) {
-    case QC_EV_OUTPUT:
+    case AGX_EV_OUTPUT:
         sink_write(b, data, len);
         break;
-    case QC_EV_REMOVED:
+    case AGX_EV_REMOVED:
         if (o != NULL && o->on_banner_removed != NULL) {
             o->on_banner_removed(o->ctx, data, len);
         }
@@ -143,9 +143,9 @@ void qc_bridge_event(void *sink, qc_event_kind kind, const uint8_t *data, size_t
             }
         }
         break;
-    case QC_EV_DISARMED:
+    case AGX_EV_DISARMED:
         if (b->debug) {
-            fprintf(stderr, "[quietclaude] watch disarmed (%s)%s", (const char *)data,
+            fprintf(stderr, "[agentgear] watch disarmed (%s)%s", (const char *)data,
                     b->stderr_is_tty ? "\r\n" : "\n");
             fflush(stderr);
         }
@@ -191,7 +191,7 @@ static int fail(const char *what)
     int saved_errno = errno;
     restore_terminal();
     errno = saved_errno;
-    qc_report_error(what);
+    agx_report_error(what);
     return 1;
 }
 
@@ -228,9 +228,9 @@ static int write_stdout(void *io, const uint8_t *data, size_t len)
     return forward_bytes(STDOUT_FILENO, data, len);
 }
 
-int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch_options *options, int debug)
+int agx_terminal_run(const char *claude_path, char *const argv[], const agx_launch_options *options, int debug)
 {
-    qc_bridge_sink bridge = { .write = write_stdout, .io = NULL, .options = options, .debug = debug,
+    agx_bridge_sink bridge = { .write = write_stdout, .io = NULL, .options = options, .debug = debug,
                               .stderr_is_tty = isatty(STDERR_FILENO), .header_written = 0, .output_errno = 0 };
     struct winsize ws;
     if (ioctl(STDIN_FILENO, TIOCGWINSZ, &ws) != 0) {
@@ -259,7 +259,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
             signal(handled[i], SIG_DFL);
         }
         execv(claude_path, argv);
-        fprintf(stderr, "quietclaude: exec %s: %s\n", claude_path, strerror(errno));
+        fprintf(stderr, "agentgear: exec %s: %s\n", claude_path, strerror(errno));
         _exit(1);
     }
 
@@ -281,8 +281,8 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
         return fail("malloc");
     }
 
-    qc_filter filter;
-    qc_filter_init(&filter, qc_bridge_event, &bridge, now_ms());
+    agx_filter filter;
+    agx_filter_init(&filter, agx_bridge_event, &bridge, now_ms());
 
     int stdin_open = 1;
     int master_open = 1;
@@ -306,7 +306,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
             fds[count++] = (struct pollfd){ .fd = STDIN_FILENO, .events = POLLIN };
         }
 
-        int ready = poll(fds, (nfds_t)count, qc_filter_wait_ms(&filter, now_ms()));
+        int ready = poll(fds, (nfds_t)count, agx_filter_wait_ms(&filter, now_ms()));
         if (ready < 0) {
             if (errno == EINTR) {
                 continue;
@@ -316,7 +316,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
         }
         uint64_t now = now_ms();
         if (ready == 0) {
-            qc_filter_tick(&filter, now);
+            agx_filter_tick(&filter, now);
         }
 
         if (fds[0].revents != 0) {
@@ -327,7 +327,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
                     int sig = sigs[i];
                     if (sig == SIGWINCH) {
                         forward_terminal_size(master);
-                        qc_filter_resize(&filter, now);
+                        agx_filter_resize(&filter, now);
                     } else if (sig == SIGINT || sig == SIGTERM || sig == SIGHUP) {
                         if (terminating_signal == sig) {
                             restore_terminal();
@@ -345,7 +345,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
         if (stdin_slot >= 0 && fds[stdin_slot].revents != 0) {
             ssize_t n = read(STDIN_FILENO, buffer, IO_BUFFER);
             if (n > 0) {
-                qc_filter_keystroke(&filter, now);
+                agx_filter_keystroke(&filter, now);
                 if (forward_bytes(master, buffer, (size_t)n) != 0 && errno != EIO) {
                     result = fail("write to pseudoterminal");
                     break;
@@ -360,7 +360,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
             for (;;) {
                 ssize_t n = read(master, buffer, IO_BUFFER);
                 if (n > 0) {
-                    qc_filter_feed(&filter, buffer, (size_t)n, now);
+                    agx_filter_feed(&filter, buffer, (size_t)n, now);
                     continue;
                 }
                 if (n < 0 && errno == EINTR) {
@@ -384,7 +384,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
             while (master_open) {
                 ssize_t n = read(master, buffer, IO_BUFFER);
                 if (n > 0) {
-                    qc_filter_feed(&filter, buffer, (size_t)n, now_ms());
+                    agx_filter_feed(&filter, buffer, (size_t)n, now_ms());
                 } else if (n < 0 && errno == EINTR) {
                     continue;
                 } else {
@@ -394,7 +394,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
         }
     }
 
-    qc_filter_finish(&filter, now_ms());
+    agx_filter_finish(&filter, now_ms());
     restore_terminal();
     free(buffer);
     close(master);
@@ -404,7 +404,7 @@ int qc_terminal_run(const char *claude_path, char *const argv[], const qc_launch
     }
     if (bridge.output_errno != 0) {
         errno = bridge.output_errno;
-        qc_report_error("write stdout");
+        agx_report_error("write stdout");
         return 1;
     }
     return exit_status(status);

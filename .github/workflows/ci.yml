@@ -1,6 +1,6 @@
 name: ci
 
-# Builds and tests qc and qc-memory on the four release runners for every branch push and pull
+# Builds and tests agx and agx-memory on the four release runners for every branch push and pull
 # request. Publishes nothing; releases come from release.yml on a tag.
 
 on:
@@ -24,8 +24,8 @@ jobs:
       - run: make
       - run: make test
       - run: |
-          ./qc --version
-          ./qc-memory --version
-          for bin in qc qc-memory; do
+          ./agx --version
+          ./agx-memory --version
+          for bin in agx agx-memory; do
             if [ "$(uname -s)" = Linux ]; then ldd "./$bin" 2>&1 | grep -q "not a dynamic executable"; else otool -L "./$bin"; fi
           done

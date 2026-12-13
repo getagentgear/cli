@@ -88,7 +88,7 @@ static int assigned_secret(const char *text)
     return 0;
 }
 
-const char *qc_secret_reason(const char *text)
+const char *agx_secret_reason(const char *text)
 {
     if (strstr(text, "-----BEGIN") != NULL && strstr(text, "PRIVATE KEY") != NULL) {
         return "a private key";

@@ -1,6 +1,6 @@
-"""Drive `qc-memory serve` like an MCP client and print what came back.
+"""Drive `agx-memory serve` like an MCP client and print what came back.
 
-usage: mcp_client.py <home> <qc-memory> [serve args...] < script
+usage: mcp_client.py <home> <agx-memory> [serve args...] < script
 
 Each script line is either a raw JSON-RPC message (starts with "{"), or a tool call written as
 `<tool-name> <json arguments>`. An initialize handshake is sent first. Output, one line per reply:

@@ -1,5 +1,5 @@
-#ifndef QUIETCLAUDE_CORE_H
-#define QUIETCLAUDE_CORE_H
+#ifndef AGENTGEAR_CORE_H
+#define AGENTGEAR_CORE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -11,10 +11,10 @@ typedef struct {
     void *ctx;
     int debug;
     const char *(*header_fn)(void *ctx, const uint8_t *data, size_t len);
-} qc_launch_options;
+} agx_launch_options;
 
-int qc_launch(const qc_launch_options *options, int argc, char **argv);
+int agx_launch(const agx_launch_options *options, int argc, char **argv);
 
-const char *qc_core_version(void);
+const char *agx_core_version(void);
 
 #endif

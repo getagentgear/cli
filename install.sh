@@ -3,11 +3,11 @@ set -eu
 
 PREFIX=${PREFIX:-/usr/local/sbin}
 DEST=${DEST:-$PREFIX/claude}
-ALIAS=${ALIAS-qc}
+ALIAS=${ALIAS-agx}
 SOURCE=${SOURCE-}
 VERSION=${VERSION-}
-BASE=${QUIETCLAUDE_RELEASE_BASE:-https://github.com/QuietClaude/cli}
-# qc-memory, the local memory for Claude Code, is installed next to the launcher unless
+BASE=${AGENTGEAR_RELEASE_BASE:-https://github.com/getagentgear/cli}
+# agx-memory, the local memory for Claude Code, is installed next to the launcher unless
 # --no-memory is given (curl ... | sh -s -- --no-memory) or MEMORY=0.
 MEMORY=${MEMORY:-1}
 MEMORY_SOURCE=${MEMORY_SOURCE-}
@@ -31,13 +31,13 @@ fail() {
     exit 1
 }
 
-if [ -z "$SOURCE" ] && [ -x ./qc ]; then
-    SOURCE=./qc
+if [ -z "$SOURCE" ] && [ -x ./agx ]; then
+    SOURCE=./agx
 fi
 
 if [ -n "$SOURCE" ]; then
-    if [ "$MEMORY" = 1 ] && [ -z "$MEMORY_SOURCE" ] && [ -x "$(dirname "$SOURCE")/qc-memory" ]; then
-        MEMORY_SOURCE=$(dirname "$SOURCE")/qc-memory
+    if [ "$MEMORY" = 1 ] && [ -z "$MEMORY_SOURCE" ] && [ -x "$(dirname "$SOURCE")/agx-memory" ]; then
+        MEMORY_SOURCE=$(dirname "$SOURCE")/agx-memory
     fi
     if [ ! -f "$SOURCE" ]; then
         fail "$SOURCE is not built; run 'make' first."
@@ -49,10 +49,10 @@ else
     os=$(uname -s)
     arch=$(uname -m)
     case "$os/$arch" in
-        Linux/x86_64) asset=quietclaude-linux-x86_64 ;;
-        Linux/aarch64) asset=quietclaude-linux-arm64 ;;
-        Darwin/x86_64) asset=quietclaude-darwin-x86_64 ;;
-        Darwin/arm64) asset=quietclaude-darwin-arm64 ;;
+        Linux/x86_64) asset=agentgear-linux-x86_64 ;;
+        Linux/aarch64) asset=agentgear-linux-arm64 ;;
+        Darwin/x86_64) asset=agentgear-darwin-x86_64 ;;
+        Darwin/arm64) asset=agentgear-darwin-arm64 ;;
         *) fail "no release is built for $os/$arch." ;;
     esac
     if [ -n "$VERSION" ]; then
@@ -65,7 +65,7 @@ else
     elif command -v wget >/dev/null 2>&1; then
         fetch() { wget -qO "$2" "$1"; }
     else
-        fail "curl or wget is needed to download QuietClaude."
+        fail "curl or wget is needed to download AgentGear."
     fi
     if command -v sha256sum >/dev/null 2>&1; then
         digest() { sha256sum "$1" | awk '{print $1}'; }
@@ -90,10 +90,10 @@ else
     fi
     SOURCE=$tmp/$asset
     if [ "$MEMORY" = 1 ]; then
-        mem_asset=qc-memory-${asset#quietclaude-}
+        mem_asset=agx-memory-${asset#agentgear-}
         mem_expected=$(awk -v name="$mem_asset" '{ n = $2; sub(/^\*/, "", n); if (n == name) { print $1; exit } }' "$tmp/SHA256SUMS")
         if [ -z "$mem_expected" ]; then
-            echo "This release has no qc-memory for $os/$arch; installing the launcher only."
+            echo "This release has no agx-memory for $os/$arch; installing the launcher only."
         else
             fetch "$url/$mem_asset" "$tmp/$mem_asset" || fail "download failed: $url/$mem_asset"
             mem_actual=$(digest "$tmp/$mem_asset")
@@ -138,9 +138,9 @@ installed=$("$DEST" --version | head -n 1)
 echo "$installed installed at $DEST"
 
 if [ "$MEMORY" = 1 ] && [ -n "$MEMORY_SOURCE" ]; then
-    run install -m 0755 "$MEMORY_SOURCE" "$dest_dir/qc-memory"
-    echo "qc-memory installed at $dest_dir/qc-memory (about 2 MB): a memory for Claude Code on this computer."
-    echo "Turn it on for Claude Code with: qc memory setup. To leave it out, install with --no-memory."
+    run install -m 0755 "$MEMORY_SOURCE" "$dest_dir/agx-memory"
+    echo "agx-memory installed at $dest_dir/agx-memory (about 2 MB): a memory for Claude Code on this computer."
+    echo "Turn it on for Claude Code with: agx memory setup. To leave it out, install with --no-memory."
 fi
 
 if [ "$(command -v claude 2>/dev/null || true)" != "$DEST" ]; then

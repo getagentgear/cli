@@ -22,7 +22,7 @@
 #define PREVIEW 100
 #define IMPORT_MAX (50L * 1024 * 1024)
 
-typedef cJSON *(*tool_fn)(qc_memory_store *store, const cJSON *args, int *is_error);
+typedef cJSON *(*tool_fn)(agx_memory_store *store, const cJSON *args, int *is_error);
 
 typedef struct {
     const char *name;
@@ -33,7 +33,7 @@ typedef struct {
 
 /* ---------- small helpers ---------- */
 
-void qc_cut_utf8(const char *text, size_t max_bytes, char *out, size_t cap)
+void agx_cut_utf8(const char *text, size_t max_bytes, char *out, size_t cap)
 {
     size_t len = strlen(text);
     if (len > max_bytes) {
@@ -89,7 +89,7 @@ static cJSON *not_found(const char *id)
 
 static cJSON *store_failed(int *is_error)
 {
-    return fail(is_error, "error", qc_store_error());
+    return fail(is_error, "error", agx_store_error());
 }
 
 static void add_nullable(cJSON *o, const char *key, const char *value)
@@ -162,7 +162,7 @@ static double clamp01(double x)
     return x < 0 ? 0 : x > 1 ? 1 : x;
 }
 
-static cJSON *memory_json(const qc_memory *m, int full_content, int metadata_object)
+static cJSON *memory_json(const agx_memory *m, int full_content, int metadata_object)
 {
     cJSON *o = cJSON_CreateObject();
     cJSON_AddStringToObject(o, "id", m->id);
@@ -170,7 +170,7 @@ static cJSON *memory_json(const qc_memory *m, int full_content, int metadata_obj
         cJSON_AddStringToObject(o, "content", m->content);
     } else {
         char cut[RECALL_CONTENT + 1];
-        qc_cut_utf8(m->content, RECALL_CONTENT, cut, sizeof cut);
+        agx_cut_utf8(m->content, RECALL_CONTENT, cut, sizeof cut);
         cJSON_AddStringToObject(o, "content", cut);
     }
     cJSON_AddStringToObject(o, "source", m->source);
@@ -194,7 +194,7 @@ static cJSON *memory_json(const qc_memory *m, int full_content, int metadata_obj
 }
 
 /* Fills a memory from tool or import arguments. Returns NULL when fine, else the problem. */
-static const char *memory_from(const cJSON *args, qc_memory *m, char *meta_buf, size_t meta_cap, char *date_buf)
+static const char *memory_from(const cJSON *args, agx_memory *m, char *meta_buf, size_t meta_cap, char *date_buf)
 {
     memset(m, 0, sizeof *m);
     const char *content = arg_str(args, "content");
@@ -204,7 +204,7 @@ static const char *memory_from(const cJSON *args, qc_memory *m, char *meta_buf, 
     if (strlen(content) > CONTENT_MAX) {
         return "content is longer than 20000 bytes; save a short summary instead";
     }
-    const char *secret = qc_secret_reason(content);
+    const char *secret = agx_secret_reason(content);
     if (secret != NULL) {
         static char why[160];
         snprintf(why, sizeof why, "refused: the content looks like it holds %s. Memories must never hold keys, tokens or "
@@ -236,7 +236,7 @@ static const char *memory_from(const cJSON *args, qc_memory *m, char *meta_buf, 
             cJSON_free(text);
             return "metadata is larger than 4096 bytes";
         }
-        if (qc_secret_reason(text) != NULL) {
+        if (agx_secret_reason(text) != NULL) {
             cJSON_free(text);
             return "refused: the metadata looks like it holds a key, token or password";
         }
@@ -249,21 +249,21 @@ static const char *memory_from(const cJSON *args, qc_memory *m, char *meta_buf, 
 
 /* ---------- tools ---------- */
 
-static cJSON *tool_remember(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_remember(agx_memory_store *store, const cJSON *args, int *is_error)
 {
-    qc_memory m;
+    agx_memory m;
     char meta[METADATA_MAX + 1];
     char date[11];
     const char *problem = memory_from(args, &m, meta, sizeof meta, date);
     if (problem != NULL) {
         return fail(is_error, strncmp(problem, "refused", 7) == 0 ? "refused" : "error", problem);
     }
-    char id[QC_MEMORY_ID_LEN + 1];
-    if (qc_store_put(store, &m, id) != 0) {
+    char id[AGX_MEMORY_ID_LEN + 1];
+    if (agx_store_put(store, &m, id) != 0) {
         return store_failed(is_error);
     }
     char preview[PREVIEW + 1];
-    qc_cut_utf8(m.content, PREVIEW, preview, sizeof preview);
+    agx_cut_utf8(m.content, PREVIEW, preview, sizeof preview);
     cJSON *r = cJSON_CreateObject();
     cJSON_AddStringToObject(r, "status", "stored");
     cJSON_AddStringToObject(r, "memory_id", id);
@@ -272,7 +272,7 @@ static cJSON *tool_remember(qc_memory_store *store, const cJSON *args, int *is_e
     return r;
 }
 
-static cJSON *tool_recall(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_recall(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *query = arg_str(args, "query");
     if (query == NULL) {
@@ -285,8 +285,8 @@ static cJSON *tool_recall(qc_memory_store *store, const cJSON *args, int *is_err
     double imp = 0.2;
     arg_num(args, "fts_weight", &fts);
     arg_num(args, "importance_weight", &imp);
-    qc_memory_list found;
-    if (qc_store_search(store, query, (int)limit, fts, imp, &found) != 0) {
+    agx_memory_list found;
+    if (agx_store_search(store, query, (int)limit, fts, imp, &found) != 0) {
         return store_failed(is_error);
     }
     cJSON *r = cJSON_CreateObject();
@@ -302,18 +302,18 @@ static cJSON *tool_recall(qc_memory_store *store, const cJSON *args, int *is_err
         cJSON_AddItemToArray(results, o);
     }
     cJSON_AddStringToObject(r, "bank", "default");
-    qc_memory_list_free(&found);
+    agx_memory_list_free(&found);
     return r;
 }
 
-static cJSON *tool_get(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_get(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *id = arg_str(args, "memory_id");
     if (id == NULL) {
         return fail(is_error, "error", "memory_id is required");
     }
-    qc_memory m;
-    int rc = qc_store_get(store, id, &m);
+    agx_memory m;
+    int rc = agx_store_get(store, id, &m);
     if (rc < 0) {
         return store_failed(is_error);
     }
@@ -325,11 +325,11 @@ static cJSON *tool_get(qc_memory_store *store, const cJSON *args, int *is_error)
     cJSON *o = memory_json(&m, 1, 0);
     cJSON_AddStringToObject(o, "created_at", m.created_at);
     cJSON_AddItemToObject(r, "memory", o);
-    qc_memory_free(&m);
+    agx_memory_free(&m);
     return r;
 }
 
-static cJSON *tool_update(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_update(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *id = arg_str(args, "memory_id");
     if (id == NULL) {
@@ -344,12 +344,12 @@ static cJSON *tool_update(qc_memory_store *store, const cJSON *args, int *is_err
         if (strlen(content) > CONTENT_MAX) {
             return fail(is_error, "error", "content is longer than 20000 bytes");
         }
-        const char *secret = qc_secret_reason(content);
+        const char *secret = agx_secret_reason(content);
         if (secret != NULL) {
             return fail(is_error, "refused", "refused: the new content looks like it holds a key, token or password");
         }
     }
-    int rc = qc_store_update(store, id, content, importance);
+    int rc = agx_store_update(store, id, content, importance);
     if (rc < 0) {
         return store_failed(is_error);
     }
@@ -362,14 +362,14 @@ static cJSON *tool_update(qc_memory_store *store, const cJSON *args, int *is_err
     return r;
 }
 
-static cJSON *tool_invalidate(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_invalidate(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *id = arg_str(args, "memory_id");
     if (id == NULL) {
         return fail(is_error, "error", "memory_id is required");
     }
     const char *replacement = arg_str(args, "replacement_id");
-    int rc = qc_store_invalidate(store, id, replacement);
+    int rc = agx_store_invalidate(store, id, replacement);
     if (rc < 0) {
         return store_failed(is_error);
     }
@@ -385,13 +385,13 @@ static cJSON *tool_invalidate(qc_memory_store *store, const cJSON *args, int *is
     return r;
 }
 
-static cJSON *tool_forget(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_forget(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *id = arg_str(args, "memory_id");
     if (id == NULL) {
         return fail(is_error, "error", "memory_id is required");
     }
-    int rc = qc_store_forget(store, id);
+    int rc = agx_store_forget(store, id);
     if (rc < 0) {
         return store_failed(is_error);
     }
@@ -445,7 +445,7 @@ static void count_into(cJSON *object, const char *key)
     }
 }
 
-static cJSON *tool_list(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_list(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *since_arg = arg_str(args, "since");
     char since[32];
@@ -489,7 +489,7 @@ static cJSON *tool_list(qc_memory_store *store, const cJSON *args, int *is_error
     arg_num(args, "min_importance", &min_importance);
     const char *order = arg_str(args, "order");
     int summary = arg_bool(args, "summary");
-    qc_list_filter f = {
+    agx_list_filter f = {
         .since = since,
         .until = until_arg != NULL ? until : NULL,
         .contains = arg_str(args, "contains"),
@@ -508,8 +508,8 @@ static cJSON *tool_list(qc_memory_store *store, const cJSON *args, int *is_error
         .offset = summary ? 0 : (int)(offset < 0 ? 0 : offset),
         .ascending = order != NULL && strcmp(order, "asc") == 0,
     };
-    qc_memory_list found;
-    if (qc_store_list(store, &f, &found) != 0) {
+    agx_memory_list found;
+    if (agx_store_list(store, &f, &found) != 0) {
         return store_failed(is_error);
     }
     cJSON *r = cJSON_CreateObject();
@@ -520,7 +520,7 @@ static cJSON *tool_list(qc_memory_store *store, const cJSON *args, int *is_error
         cJSON *by_source = cJSON_AddObjectToObject(r, "by_source");
         cJSON *by_day = cJSON_AddObjectToObject(r, "by_day");
         for (size_t i = 0; i < found.count; i++) {
-            const qc_memory *m = &found.items[i];
+            const agx_memory *m = &found.items[i];
             char project[64] = "";
             if (m->content[0] == '[') {
                 size_t n = strcspn(m->content + 1, "]");
@@ -541,7 +541,7 @@ static cJSON *tool_list(qc_memory_store *store, const cJSON *args, int *is_error
             cJSON_AddItemToArray(items, memory_json(&found.items[i], 1, 1));
         }
     }
-    qc_memory_list_free(&found);
+    agx_memory_list_free(&found);
     return r;
 }
 
@@ -555,18 +555,18 @@ static char *now_text(void)
     return buf;
 }
 
-static cJSON *tool_export(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_export(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     const char *path = arg_str(args, "output_path");
     if (path == NULL || path[0] != '/') {
         return fail(is_error, "error", "output_path must be an absolute path to a new file");
     }
-    qc_memory_list all;
-    if (qc_store_all(store, &all) != 0) {
+    agx_memory_list all;
+    if (agx_store_all(store, &all) != 0) {
         return store_failed(is_error);
     }
     cJSON *doc = cJSON_CreateObject();
-    cJSON_AddStringToObject(doc, "format", "qc-memory");
+    cJSON_AddStringToObject(doc, "format", "agx-memory");
     cJSON_AddNumberToObject(doc, "version", 1);
     cJSON_AddStringToObject(doc, "exported_at", now_text());
     cJSON *items = cJSON_AddArrayToObject(doc, "memories");
@@ -574,7 +574,7 @@ static cJSON *tool_export(qc_memory_store *store, const cJSON *args, int *is_err
         cJSON_AddItemToArray(items, memory_json(&all.items[i], 1, 1));
     }
     size_t count = all.count;
-    qc_memory_list_free(&all);
+    agx_memory_list_free(&all);
     char *text = cJSON_Print(doc);
     cJSON_Delete(doc);
     int fd = text != NULL ? open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600) : -1;
@@ -643,10 +643,10 @@ static int import_id_ok(const char *id)
     return len >= 1 && len <= 64 && strspn(id, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == len;
 }
 
-static cJSON *tool_import(qc_memory_store *store, const cJSON *args, int *is_error)
+static cJSON *tool_import(agx_memory_store *store, const cJSON *args, int *is_error)
 {
     if (arg_str(args, "provider") != NULL) {
-        return fail(is_error, "error", "qc-memory imports files only (an export from qc-memory or Mnemosyne)");
+        return fail(is_error, "error", "agx-memory imports files only (an export from agx-memory or Mnemosyne)");
     }
     const char *path = arg_str(args, "input_path");
     if (path == NULL) {
@@ -668,7 +668,7 @@ static cJSON *tool_import(qc_memory_store *store, const cJSON *args, int *is_err
     long bad = 0;
     const cJSON *item;
     cJSON_ArrayForEach(item, items) {
-        qc_memory m;
+        agx_memory m;
         char meta[METADATA_MAX + 1];
         char date[11];
         cJSON *copy = cJSON_Duplicate(item, 1);
@@ -706,22 +706,22 @@ static cJSON *tool_import(qc_memory_store *store, const cJSON *args, int *is_err
         m.superseded_by = superseded != NULL && import_id_ok(superseded) ? (char *)superseded : NULL;
         int rc = 0;
         if (dry_run) {
-            qc_memory existing;
-            if (id != NULL && import_id_ok(id) && qc_store_get(store, id, &existing) == 0) {
-                qc_memory_free(&existing);
+            agx_memory existing;
+            if (id != NULL && import_id_ok(id) && agx_store_get(store, id, &existing) == 0) {
+                agx_memory_free(&existing);
                 rc = force ? 0 : 1;
             }
         } else if (id != NULL && import_id_ok(id)) {
             snprintf(m.id, sizeof m.id, "%.16s", id);
-            if (strlen(id) > QC_MEMORY_ID_LEN) {
-                char fresh[QC_MEMORY_ID_LEN + 1];
-                rc = qc_store_put(store, &m, fresh);
+            if (strlen(id) > AGX_MEMORY_ID_LEN) {
+                char fresh[AGX_MEMORY_ID_LEN + 1];
+                rc = agx_store_put(store, &m, fresh);
             } else {
-                rc = qc_store_put_exact(store, &m, force);
+                rc = agx_store_put_exact(store, &m, force);
             }
         } else {
-            char fresh[QC_MEMORY_ID_LEN + 1];
-            rc = qc_store_put(store, &m, fresh);
+            char fresh[AGX_MEMORY_ID_LEN + 1];
+            rc = agx_store_put(store, &m, fresh);
         }
         cJSON_Delete(copy);
         if (rc < 0) {
@@ -747,12 +747,12 @@ static cJSON *tool_import(qc_memory_store *store, const cJSON *args, int *is_err
 
 /* ---------- the table ---------- */
 
-#define BANK_ARG "\"bank\":{\"type\":\"string\",\"description\":\"Accepted for compatibility with Mnemosyne and ignored: qc-memory has one store per server.\"}"
+#define BANK_ARG "\"bank\":{\"type\":\"string\",\"description\":\"Accepted for compatibility with Mnemosyne and ignored: agx-memory has one store per server.\"}"
 #define ID_ARG(what) "\"memory_id\":{\"type\":\"string\",\"description\":\"" what "\"}"
 
 static const tool_row TOOLS[] = {
     { "mnemosyne_remember",
-      "Store a durable memory on this computer (qc-memory, a local SQLite store). Use for facts, decisions, preferences "
+      "Store a durable memory on this computer (agx-memory, a local SQLite store). Use for facts, decisions, preferences "
       "and fixes that should persist across sessions. Never store keys, tokens or passwords: content that looks like one "
       "is refused. importance 0.0-1.0 surfaces a memory more often. veracity: stated, tool, inferred, imported or unknown. "
       "extract and extract_entities are accepted and ignored.",
@@ -807,14 +807,14 @@ static const tool_row TOOLS[] = {
       BANK_ARG "},\"required\":[\"output_path\"]}",
       tool_export },
     { "mnemosyne_import",
-      "Import memories from an export file of qc-memory or Mnemosyne. Idempotent: memories whose id already exists are "
+      "Import memories from an export file of agx-memory or Mnemosyne. Idempotent: memories whose id already exists are "
       "skipped unless force is true. Entries that look like secrets are refused.",
       "{\"type\":\"object\",\"properties\":{\"input_path\":{\"type\":\"string\"},\"dry_run\":{\"type\":\"boolean\",\"default\":false},"
       "\"force\":{\"type\":\"boolean\",\"default\":false}," BANK_ARG "},\"required\":[\"input_path\"]}",
       tool_import },
 };
 
-cJSON *qc_tools_list(void)
+cJSON *agx_tools_list(void)
 {
     cJSON *tools = cJSON_CreateArray();
     for (size_t i = 0; i < sizeof TOOLS / sizeof TOOLS[0]; i++) {
@@ -827,7 +827,7 @@ cJSON *qc_tools_list(void)
     return tools;
 }
 
-cJSON *qc_tool_call(qc_memory_store *store, const char *name, const cJSON *args, int *is_error)
+cJSON *agx_tool_call(agx_memory_store *store, const char *name, const cJSON *args, int *is_error)
 {
     *is_error = 0;
     for (size_t i = 0; i < sizeof TOOLS / sizeof TOOLS[0]; i++) {

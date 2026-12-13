@@ -1,4 +1,4 @@
-#include "../src/quietclaude.h"
+#include "../src/agentgear.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -117,19 +117,19 @@ int main(int argc, char **argv)
         step = 1;
     }
 
-    qc_launch_options options = { NULL, header, NULL, NULL, debug, use_header_fn ? header_from_length : NULL };
-    qc_bridge_sink sink = { write_stdout, stdout, &options, debug, 0, 0, 0 };
-    qc_filter filter;
-    qc_filter_init(&filter, qc_bridge_event, &sink, 0);
+    agx_launch_options options = { NULL, header, NULL, NULL, debug, use_header_fn ? header_from_length : NULL };
+    agx_bridge_sink sink = { write_stdout, stdout, &options, debug, 0, 0, 0 };
+    agx_filter filter;
+    agx_filter_init(&filter, agx_bridge_event, &sink, 0);
 
     uint64_t now = 0;
     size_t pos = 0;
     while (pos < len) {
         if (pos == boundary && event_after >= 0) {
             if (key_after >= 0) {
-                qc_filter_keystroke(&filter, (uint64_t)event_time);
+                agx_filter_keystroke(&filter, (uint64_t)event_time);
             } else {
-                qc_filter_resize(&filter, (uint64_t)event_time);
+                agx_filter_resize(&filter, (uint64_t)event_time);
             }
             now = (uint64_t)after_time;
         }
@@ -140,10 +140,10 @@ int main(int argc, char **argv)
         if (pos + n > len) {
             n = len - pos;
         }
-        qc_filter_feed(&filter, data + pos, n, now);
+        agx_filter_feed(&filter, data + pos, n, now);
         pos += n;
     }
-    qc_filter_finish(&filter, now);
+    agx_filter_finish(&filter, now);
     free(data);
     if (fflush(stdout) != 0) {
         perror("replay: flush");

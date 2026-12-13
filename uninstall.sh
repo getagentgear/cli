@@ -4,7 +4,7 @@ set -eu
 prefix_given=${PREFIX+yes}
 PREFIX=${PREFIX:-/usr/local/sbin}
 DEST=${DEST-}
-ALIAS=${ALIAS-qc}
+ALIAS=${ALIAS-agx}
 DRY_RUN=${DRY_RUN-}
 
 fail() {
@@ -12,15 +12,15 @@ fail() {
     exit 1
 }
 
-# True when the file is the QuietClaude launcher. Claude Code's own claude must never match.
+# True when the file is the AgentGear launcher. Claude Code's own claude must never match.
 # It looks for a name only the launcher contains, so nothing is run.
-is_quietclaude() {
-    [ -f "$1" ] && grep -a -q QUIETCLAUDE_CLAUDE_PATH "$1" 2>/dev/null
+is_agentgear() {
+    [ -f "$1" ] && grep -a -q AGENTGEAR_CLAUDE_PATH "$1" 2>/dev/null
 }
 
-# True when the file is qc-memory (the free local memory installed next to the launcher).
-is_qc_memory() {
-    [ -f "$1" ] && grep -a -q qc-memory.log "$1" 2>/dev/null
+# True when the file is agx-memory (the free local memory installed next to the launcher).
+is_agx_memory() {
+    [ -f "$1" ] && grep -a -q agx-memory.log "$1" 2>/dev/null
 }
 
 # Where the symlink at $1 points, as an absolute path.
@@ -36,11 +36,11 @@ if [ -z "$DEST" ]; then
     DEST=$PREFIX/claude
     found=
     if [ -z "$prefix_given" ]; then
-        found=$(command -v "${ALIAS:-qc}" 2>/dev/null || true)
+        found=$(command -v "${ALIAS:-agx}" 2>/dev/null || true)
     fi
     if [ -n "$found" ] && [ -L "$found" ]; then
         resolved=$(link_target "$found" || true)
-        if [ -n "$resolved" ] && is_quietclaude "$resolved"; then
+        if [ -n "$resolved" ] && is_agentgear "$resolved"; then
             DEST=$resolved
         fi
     fi
@@ -58,14 +58,14 @@ fi
 remove_launcher=
 remove_alias=
 remove_memory=
-if is_qc_memory "$dest_dir/qc-memory"; then
+if is_agx_memory "$dest_dir/agx-memory"; then
     remove_memory=1
 fi
 if [ -e "$DEST" ] || [ -L "$DEST" ]; then
-    if is_quietclaude "$DEST"; then
+    if is_agentgear "$DEST"; then
         remove_launcher=1
     else
-        echo "$DEST is not QuietClaude, so it was left alone."
+        echo "$DEST is not AgentGear, so it was left alone."
         refused=1
     fi
 fi
@@ -73,7 +73,7 @@ if [ -n "$alias_path" ] && [ -L "$alias_path" ]; then
     if [ "$(link_target "$alias_path" || true)" = "$DEST" ] && { [ -n "$remove_launcher" ] || [ ! -e "$DEST" ]; }; then
         remove_alias=1
     else
-        echo "$alias_path was left alone because it is not a QuietClaude link."
+        echo "$alias_path was left alone because it is not a AgentGear link."
     fi
 fi
 
@@ -81,7 +81,7 @@ if [ -z "$remove_launcher" ] && [ -z "$remove_alias" ]; then
     if [ -n "${refused-}" ]; then
         exit 1
     fi
-    echo "Nothing to remove: no QuietClaude launcher at $DEST."
+    echo "Nothing to remove: no AgentGear launcher at $DEST."
     exit 0
 fi
 
@@ -106,10 +106,10 @@ if [ -n "$remove_alias" ]; then
 fi
 if [ -n "$remove_memory" ] && [ -n "$remove_launcher" ]; then
     if [ -n "$DRY_RUN" ]; then
-        echo "Would remove $dest_dir/qc-memory"
+        echo "Would remove $dest_dir/agx-memory"
     else
-        run rm -f "$dest_dir/qc-memory"
-        echo "Removed $dest_dir/qc-memory"
+        run rm -f "$dest_dir/agx-memory"
+        echo "Removed $dest_dir/agx-memory"
     fi
 fi
 if [ -n "$remove_launcher" ]; then
@@ -128,10 +128,10 @@ fi
 
 echo "The name claude goes back to Claude Code. Run 'hash -r' or open a new terminal."
 echo "If you added an alias for claude to your shell profile, remove that line too."
-if [ -n "$remove_memory" ] && [ -n "${HOME-}" ] && grep -q '"qc-memory"' "$HOME/.claude.json" 2>/dev/null; then
-    echo "Claude Code still lists qc-memory. Remove it with: claude mcp remove --scope user qc-memory"
+if [ -n "$remove_memory" ] && [ -n "${HOME-}" ] && grep -q '"agx-memory"' "$HOME/.claude.json" 2>/dev/null; then
+    echo "Claude Code still lists agx-memory. Remove it with: claude mcp remove --scope user agx-memory"
 fi
-if [ -n "${HOME-}" ] && [ -d "$HOME/.quietclaude" ]; then
-    echo "Left alone: $HOME/.quietclaude (your memories, and QuietClaude Pro's licence, profiles and sync files)."
-    echo "Delete it yourself if you no longer want it: rm -rf $HOME/.quietclaude"
+if [ -n "${HOME-}" ] && [ -d "$HOME/.agentgear" ]; then
+    echo "Left alone: $HOME/.agentgear (your memories, and AgentGear Pro's licence, profiles and sync files)."
+    echo "Delete it yourself if you no longer want it: rm -rf $HOME/.agentgear"
 fi

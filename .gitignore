@@ -1,8 +1,8 @@
-qc
+agx
 tests/replay
 *.o
-libquietclaude.a
+libagentgear.a
 src/*.o
-qc-memory
-tests/qc-memory-testing
+agx-memory
+tests/agx-memory-testing
 src/memory/vendor/*.o

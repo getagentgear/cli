@@ -1,7 +1,7 @@
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
-#include "quietclaude.h"
+#include "agentgear.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -17,8 +17,8 @@
 #include <termios.h>
 #include <unistd.h>
 
-#define QC_EXIT_FAIL 1
-#define QC_EXIT_USAGE 2
+#define AGX_EXIT_FAIL 1
+#define AGX_EXIT_USAGE 2
 #define KEY_MIN 8
 #define KEY_MAX 128
 
@@ -81,7 +81,7 @@ static void wipe(void *p, size_t n)
     }
 }
 
-/* A write to a pipe whose reader has gone must not kill qc with SIGPIPE. */
+/* A write to a pipe whose reader has gone must not kill agx with SIGPIPE. */
 static int safe_write(int fd, const char *buf, size_t len)
 {
     void (*old)(int) = signal(SIGPIPE, SIG_IGN);
@@ -160,7 +160,7 @@ static int prompt_key(char *out, size_t cap)
         quiet.c_lflag &= (tcflag_t)~ECHO;
         tcsetattr(g_prompt_fd, TCSAFLUSH, &quiet);
     }
-    fputs("The licence key is on your Gumroad receipt. No key yet? https://quietclaude.com/pro\n", tty);
+    fputs("The licence key is on your Gumroad receipt. No key yet? https://getagentgear.com/pro\n", tty);
     fputs("Licence key: ", tty);
     fflush(tty);
     int rc = read_key_line(tty, out, cap);
@@ -183,7 +183,7 @@ static int saved_key(char *out, size_t cap)
     if (home == NULL || home[0] != '/') {
         return -1;
     }
-    char *path = qc_join_path(home, ".quietclaude/license");
+    char *path = agx_join_path(home, ".agentgear/license");
     int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW);
     free(path);
     if (fd < 0) {
@@ -215,16 +215,16 @@ static const char *asset_name(void)
     int x86 = strcmp(u.machine, "x86_64") == 0;
     int arm = strcmp(u.machine, "aarch64") == 0 || strcmp(u.machine, "arm64") == 0;
     if (linux_os && x86) {
-        return "quietclaude-pro-linux-x86_64";
+        return "agentgear-pro-linux-x86_64";
     }
     if (linux_os && arm) {
-        return "quietclaude-pro-linux-arm64";
+        return "agentgear-pro-linux-arm64";
     }
     if (mac && x86) {
-        return "quietclaude-pro-darwin-x86_64";
+        return "agentgear-pro-darwin-x86_64";
     }
     if (mac && arm) {
-        return "quietclaude-pro-darwin-arm64";
+        return "agentgear-pro-darwin-arm64";
     }
     return NULL;
 }
@@ -232,10 +232,10 @@ static const char *asset_name(void)
 /* Downloads over https only. Plain http is for a local test server and nothing else. */
 static const char *release_base(int *secure)
 {
-    const char *base = getenv("QUIETCLAUDE_PRO_BASE");
+    const char *base = getenv("AGENTGEAR_PRO_BASE");
     if (base == NULL || base[0] == '\0') {
         *secure = 1;
-        return "https://dl.quietclaude.com";
+        return "https://dl.getagentgear.com";
     }
     if (strncmp(base, "https://", 8) == 0) {
         *secure = 1;
@@ -257,24 +257,24 @@ static const char *release_base(int *secure)
 static int fetch(const char *url, const char *key, const char *out_path, int secure)
 {
     if (!config_safe(url) || !config_safe(out_path)) {
-        fprintf(stderr, "quietclaude: the download address or the temporary folder has a character that is not allowed.\n");
+        fprintf(stderr, "agentgear: the download address or the temporary folder has a character that is not allowed.\n");
         return -2;
     }
     int to_curl[2];
     int from_curl[2];
     if (pipe(to_curl) != 0) {
-        qc_report_error("pipe");
+        agx_report_error("pipe");
         return -1;
     }
     if (pipe(from_curl) != 0) {
-        qc_report_error("pipe");
+        agx_report_error("pipe");
         close(to_curl[0]);
         close(to_curl[1]);
         return -1;
     }
     pid_t pid = fork();
     if (pid < 0) {
-        qc_report_error("fork");
+        agx_report_error("fork");
         close(to_curl[0]);
         close(to_curl[1]);
         close(from_curl[0]);
@@ -316,9 +316,9 @@ static int report_status(int status, const char *what)
 {
     switch (status) {
     case 403:
-        fprintf(stderr, "quietclaude: this licence key is not valid; nothing installed. Buy Pro at https://quietclaude.com/pro\n");
+        fprintf(stderr, "agentgear: this licence key is not valid; nothing installed. Buy Pro at https://getagentgear.com/pro\n");
         if (g_used_saved) {
-            fprintf(stderr, "             That was the key saved in ~/.quietclaude/license. To use another: qc pro install --key - < keyfile\n");
+            fprintf(stderr, "             That was the key saved in ~/.agentgear/license. To use another: agx pro install --key - < keyfile\n");
         }
         break;
     case -2:
@@ -333,33 +333,33 @@ static int report_status(int status, const char *what)
         } else {
             snprintf(when, sizeof when, "in about %ld hour%s", hours, hours == 1 ? "" : "s");
         }
-        fprintf(stderr, "quietclaude: too many downloads today for this key. The limit resets at 00:00 UTC, %s. Nothing installed.\n", when);
+        fprintf(stderr, "agentgear: too many downloads today for this key. The limit resets at 00:00 UTC, %s. Nothing installed.\n", when);
         break;
     }
     case 503:
-        fprintf(stderr, "quietclaude: the licence service is not available right now. Try again in a few minutes; nothing installed.\n");
+        fprintf(stderr, "agentgear: the licence service is not available right now. Try again in a few minutes; nothing installed.\n");
         break;
     case 404:
-        fprintf(stderr, "quietclaude: there is no Pro release for this machine yet (%s); nothing installed.\n", what);
+        fprintf(stderr, "agentgear: there is no Pro release for this machine yet (%s); nothing installed.\n", what);
         break;
     case -1:
-        fprintf(stderr, "quietclaude: could not download %s; check your connection (curl is needed). Nothing installed.\n", what);
+        fprintf(stderr, "agentgear: could not download %s; check your connection (curl is needed). Nothing installed.\n", what);
         break;
     default:
-        fprintf(stderr, "quietclaude: the download of %s failed (status %d); nothing installed.\n", what, status);
+        fprintf(stderr, "agentgear: the download of %s failed (status %d); nothing installed.\n", what, status);
         break;
     }
-    return QC_EXIT_FAIL;
+    return AGX_EXIT_FAIL;
 }
 
 static int usage(void)
 {
-    fprintf(stderr, "quietclaude: usage: qc pro install [--key -]\n"
-                    "             to install from a file you already have: qc pro install <file>\n");
-    return QC_EXIT_USAGE;
+    fprintf(stderr, "agentgear: usage: agx pro install [--key -]\n"
+                    "             to install from a file you already have: agx pro install <file>\n");
+    return AGX_EXIT_USAGE;
 }
 
-int qc_pro_download_install(int argc, char **argv)
+int agx_pro_download_install(int argc, char **argv)
 {
     signal(SIGCHLD, SIG_DFL); /* an inherited "ignore" would make waitpid fail and hide a failed install */
     const char *key_arg = NULL;
@@ -375,82 +375,82 @@ int qc_pro_download_install(int argc, char **argv)
     int from_argv = 0;
     if (key_arg != NULL && strcmp(key_arg, "-") == 0) {
         if (read_key_line(stdin, key, sizeof key) != 0) {
-            fprintf(stderr, "quietclaude: no licence key on standard input.\n");
-            return QC_EXIT_USAGE;
+            fprintf(stderr, "agentgear: no licence key on standard input.\n");
+            return AGX_EXIT_USAGE;
         }
     } else if (key_arg != NULL) {
         snprintf(key, sizeof key, "%s", key_arg);
         from_argv = 1;
     } else if (saved_key(key, sizeof key) == 0) {
         g_used_saved = 1;
-        printf("Using the saved licence key %.4s\u2026%s (from ~/.quietclaude/license).\n", key, key + strlen(key) - 4);
+        printf("Using the saved licence key %.4s\u2026%s (from ~/.agentgear/license).\n", key, key + strlen(key) - 4);
     } else if (prompt_key(key, sizeof key) != 0) {
-        fprintf(stderr, "quietclaude: a licence key is needed. Type it when asked, or run: qc pro install --key - < keyfile\n");
-        return QC_EXIT_USAGE;
+        fprintf(stderr, "agentgear: a licence key is needed. Type it when asked, or run: agx pro install --key - < keyfile\n");
+        return AGX_EXIT_USAGE;
     }
     if (!key_ok(key)) {
-        fprintf(stderr, "quietclaude: this does not look like a licence key; nothing installed.\n");
-        return QC_EXIT_USAGE;
+        fprintf(stderr, "agentgear: this does not look like a licence key; nothing installed.\n");
+        return AGX_EXIT_USAGE;
     }
     if (from_argv) {
-        fprintf(stderr, "quietclaude: note: a key typed on the command line can end up in your shell history. Next time leave out --key and type it when asked.\n");
+        fprintf(stderr, "agentgear: note: a key typed on the command line can end up in your shell history. Next time leave out --key and type it when asked.\n");
     }
 
     const char *asset = asset_name();
     if (asset == NULL) {
-        fprintf(stderr, "quietclaude: there is no Pro build for this system.\n");
-        return QC_EXIT_FAIL;
+        fprintf(stderr, "agentgear: there is no Pro build for this system.\n");
+        return AGX_EXIT_FAIL;
     }
     int secure = 1;
     const char *base = release_base(&secure);
     if (base == NULL) {
-        fprintf(stderr, "quietclaude: QUIETCLAUDE_PRO_BASE must start with https://.\n");
-        return QC_EXIT_FAIL;
+        fprintf(stderr, "agentgear: AGENTGEAR_PRO_BASE must start with https://.\n");
+        return AGX_EXIT_FAIL;
     }
 
-    /* The downloaded program is run from here, so it goes under ~/.quietclaude (a place the user can run
+    /* The downloaded program is run from here, so it goes under ~/.agentgear (a place the user can run
      * programs from) rather than a /tmp that may be mounted noexec. */
     const char *home = getenv("HOME");
     const char *tmp = getenv("TMPDIR");
     if (home != NULL && home[0] == '/') {
-        int hn = snprintf(g_home_dir, sizeof g_home_dir, "%s/.quietclaude", home);
+        int hn = snprintf(g_home_dir, sizeof g_home_dir, "%s/.agentgear", home);
         struct stat hs;
         if (hn > 0 && (size_t)hn < sizeof g_home_dir && lstat(g_home_dir, &hs) != 0 && mkdir(g_home_dir, 0700) == 0) {
             g_made_home = 1;
         }
         if (hn > 0 && (size_t)hn < sizeof g_home_dir) {
-            int dn = snprintf(g_dir, sizeof g_dir, "%s/.qcpro.XXXXXX", g_home_dir);
+            int dn = snprintf(g_dir, sizeof g_dir, "%s/.agxpro.XXXXXX", g_home_dir);
             if (dn < 0 || (size_t)dn >= sizeof g_dir) {
                 g_dir[0] = '\0';
             }
         }
     }
     if (g_dir[0] == '\0') {
-        snprintf(g_dir, sizeof g_dir, "%s/qcpro.XXXXXX", tmp != NULL && tmp[0] == '/' ? tmp : "/tmp");
+        snprintf(g_dir, sizeof g_dir, "%s/agxpro.XXXXXX", tmp != NULL && tmp[0] == '/' ? tmp : "/tmp");
     }
     if (mkdtemp(g_dir) == NULL) {
         g_dir[0] = '\0';
-        qc_report_error("mkdtemp");
+        agx_report_error("mkdtemp");
         clean_files();
-        return QC_EXIT_FAIL;
+        return AGX_EXIT_FAIL;
     }
     const char *names[3] = { "SHA256SUMS", "SHA256SUMS.sig", asset };
     for (int i = 0; i < 3; i++) {
         int n = snprintf(g_paths[i], sizeof g_paths[i], "%s/%s", g_dir, names[i]);
         if (n < 0 || (size_t)n >= sizeof g_paths[i]) {
             g_paths[i][0] = '\0';
-            fprintf(stderr, "quietclaude: the temporary folder path is too long.\n");
+            fprintf(stderr, "agentgear: the temporary folder path is too long.\n");
             clean_files();
-            return QC_EXIT_FAIL;
+            return AGX_EXIT_FAIL;
         }
     }
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
     signal(SIGHUP, on_signal);
 
-    printf("Downloading QuietClaude Pro for this machine (%s).\n", asset);
+    printf("Downloading AgentGear Pro for this machine (%s).\n", asset);
     fflush(stdout);
-    int result = QC_EXIT_FAIL;
+    int result = AGX_EXIT_FAIL;
     for (int i = 0; i < 3; i++) {
         char url[1024];
         snprintf(url, sizeof url, "%s/pro/download/%s", base, names[i]);
@@ -466,18 +466,18 @@ int qc_pro_download_install(int argc, char **argv)
         }
     }
     if (chmod(g_paths[2], 0700) != 0) {
-        qc_report_error("chmod");
+        agx_report_error("chmod");
         goto done;
     }
 
     int to_pro[2];
     if (pipe(to_pro) != 0) {
-        qc_report_error("pipe");
+        agx_report_error("pipe");
         goto done;
     }
     pid_t pid = fork();
     if (pid < 0) {
-        qc_report_error("fork");
+        agx_report_error("fork");
         close(to_pro[0]);
         close(to_pro[1]);
         goto done;
@@ -486,9 +486,9 @@ int qc_pro_download_install(int argc, char **argv)
         dup2(to_pro[0], 0);
         close(to_pro[0]);
         close(to_pro[1]);
-        setenv("QUIETCLAUDE_CORE_VERSION", QUIETCLAUDE_VERSION, 1);
+        setenv("AGENTGEAR_CORE_VERSION", AGENTGEAR_VERSION, 1);
         execl(g_paths[2], g_paths[2], "pro", "install", g_paths[2], "--key", "-", (char *)NULL);
-        fprintf(stderr, "quietclaude: could not run the downloaded file: %s\n", strerror(errno));
+        fprintf(stderr, "agentgear: could not run the downloaded file: %s\n", strerror(errno));
         _exit(127);
     }
     close(to_pro[0]);
@@ -501,8 +501,8 @@ int qc_pro_download_install(int argc, char **argv)
     close(to_pro[1]);
     int status = wait_for(pid);
     if (status < 0) {
-        fprintf(stderr, "quietclaude: could not tell how the installer ended; check with qc pro.\n");
-        result = QC_EXIT_FAIL;
+        fprintf(stderr, "agentgear: could not tell how the installer ended; check with agx pro.\n");
+        result = AGX_EXIT_FAIL;
     } else {
         result = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + (WIFSIGNALED(status) ? WTERMSIG(status) : 0);
     }

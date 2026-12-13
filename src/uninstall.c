@@ -1,7 +1,7 @@
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
-#include "quietclaude.h"
+#include "agentgear.h"
 
 #include <errno.h>
 #include <limits.h>
@@ -12,8 +12,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define QC_EXIT_FAIL 1
-#define QC_EXIT_USAGE 2
+#define AGX_EXIT_FAIL 1
+#define AGX_EXIT_USAGE 2
 
 typedef struct {
     int dry_run;
@@ -31,13 +31,13 @@ static char *dir_of(const char *path)
 {
     const char *slash = strrchr(path, '/');
     if (slash == NULL) {
-        return qc_xstrdup(".");
+        return agx_xstrdup(".");
     }
     if (slash == path) {
-        return qc_xstrdup("/");
+        return agx_xstrdup("/");
     }
     size_t len = (size_t)(slash - path);
-    char *dir = qc_xmalloc(len + 1);
+    char *dir = agx_xmalloc(len + 1);
     memcpy(dir, path, len);
     dir[len] = '\0';
     return dir;
@@ -71,13 +71,13 @@ static int same_entry(const char *a, const char *b)
 static char *find_in_path(const char *name)
 {
     if (strchr(name, '/') != NULL) {
-        return qc_xstrdup(name);
+        return agx_xstrdup(name);
     }
     const char *path_env = getenv("PATH");
     if (path_env == NULL) {
         return NULL;
     }
-    char *copy = qc_xstrdup(path_env);
+    char *copy = agx_xstrdup(path_env);
     char *found = NULL;
     char *cursor = copy;
     while (found == NULL && cursor != NULL) {
@@ -85,7 +85,7 @@ static char *find_in_path(const char *name)
         if (colon != NULL) {
             *colon = '\0';
         }
-        char *candidate = qc_join_path(cursor[0] != '\0' ? cursor : ".", name);
+        char *candidate = agx_join_path(cursor[0] != '\0' ? cursor : ".", name);
         if (exists(candidate)) {
             found = candidate;
         } else {
@@ -109,7 +109,7 @@ static int file_contains(const char *path, const char *marker)
         return 0;
     }
     size_t size = (size_t)st.st_size;
-    char *data = qc_xmalloc(size);
+    char *data = agx_xmalloc(size);
     size_t got = fread(data, 1, size, file);
     fclose(file);
     int found = got == size && memmem(data, size, marker, strlen(marker)) != NULL;
@@ -119,13 +119,13 @@ static int file_contains(const char *path, const char *marker)
 
 static int looks_like_launcher(const char *path)
 {
-    return file_contains(path, "QUIETCLAUDE_CLAUDE_PATH");
+    return file_contains(path, "AGENTGEAR_CLAUDE_PATH");
 }
 
-/* qc-memory, installed next to the launcher by install.sh. */
-static int looks_like_qc_memory(const char *path)
+/* agx-memory, installed next to the launcher by install.sh. */
+static int looks_like_agx_memory(const char *path)
 {
-    return file_contains(path, "qc-memory.log");
+    return file_contains(path, "agx-memory.log");
 }
 
 /* The home folder of a local user, read from /etc/passwd. getpwnam is avoided because a static
@@ -157,7 +157,7 @@ static char *home_from_passwd(const char *user)
                     *end = '\0';
                 }
                 if (fields[0] == '/') {
-                    home = qc_xstrdup(fields);
+                    home = agx_xstrdup(fields);
                 }
             }
         }
@@ -165,7 +165,7 @@ static char *home_from_passwd(const char *user)
     }
 #ifdef __APPLE__
     if (home == NULL) {
-        char *guess = qc_join_path("/Users", user);
+        char *guess = agx_join_path("/Users", user);
         struct stat st;
         if (stat(guess, &st) == 0 && S_ISDIR(st.st_mode)) {
             home = guess;
@@ -188,7 +188,7 @@ static char *invoking_home(void)
     if (home == NULL || home[0] != '/') {
         return NULL;
     }
-    return qc_xstrdup(home);
+    return agx_xstrdup(home);
 }
 
 static int confirm_purge(const char *folder)
@@ -227,7 +227,7 @@ static int remove_tree(const char *path)
 static int remove_file(const char *path, int *failures)
 {
     if (unlink(path) != 0) {
-        fprintf(stderr, "quietclaude: cannot remove %s: %s\n", path, strerror(errno));
+        fprintf(stderr, "agentgear: cannot remove %s: %s\n", path, strerror(errno));
         (*failures)++;
         return 0;
     }
@@ -245,28 +245,28 @@ static int parse_options(int argc, char **argv, uninstall_options *options)
         } else if (strcmp(argv[i], "--yes") == 0) {
             options->yes = 1;
         } else {
-            fprintf(stderr, "quietclaude: usage: qc uninstall [--dry-run] [--purge [--yes]]\n");
+            fprintf(stderr, "agentgear: usage: agx uninstall [--dry-run] [--purge [--yes]]\n");
             return -1;
         }
     }
     if (options->yes && !options->purge) {
-        fprintf(stderr, "quietclaude: --yes goes with --purge. Usage: qc uninstall [--dry-run] [--purge [--yes]]\n");
+        fprintf(stderr, "agentgear: --yes goes with --purge. Usage: agx uninstall [--dry-run] [--purge [--yes]]\n");
         return -1;
     }
     return 0;
 }
 
-int qc_uninstall(int argc, char **argv)
+int agx_uninstall(int argc, char **argv)
 {
     uninstall_options options = { 0, 0, 0 };
     if (parse_options(argc, argv, &options) != 0) {
-        return QC_EXIT_USAGE;
+        return AGX_EXIT_USAGE;
     }
 
-    char *self = qc_launcher_path(argv[0]);
+    char *self = agx_launcher_path(argv[0]);
     if (self == NULL) {
-        fprintf(stderr, "quietclaude: cannot find where this launcher is installed.\n");
-        return QC_EXIT_FAIL;
+        fprintf(stderr, "agentgear: cannot find where this launcher is installed.\n");
+        return AGX_EXIT_FAIL;
     }
 
     /* Only ever unlink the program that was started. If /proc is missing the path can come from the
@@ -276,18 +276,18 @@ int qc_uninstall(int argc, char **argv)
     int genuine = invoked_real != NULL && strcmp(invoked_real, self) == 0 && looks_like_launcher(self);
     free(invoked_real);
     if (!genuine) {
-        fprintf(stderr, "quietclaude: %s is not the program that was started, so nothing was removed.\n", self);
+        fprintf(stderr, "agentgear: %s is not the program that was started, so nothing was removed.\n", self);
         free(invoked);
         free(self);
-        return QC_EXIT_FAIL;
+        return AGX_EXIT_FAIL;
     }
     char *folder = dir_of(self);
-    char *memory_binary = qc_join_path(folder, "qc-memory");
-    int has_memory_binary = looks_like_qc_memory(memory_binary);
+    char *memory_binary = agx_join_path(folder, "agx-memory");
+    int has_memory_binary = looks_like_agx_memory(memory_binary);
 
-    /* Links to remove: the qc link next to the launcher, and the one this command was run through. */
+    /* Links to remove: the agx link next to the launcher, and the one this command was run through. */
     char *links[2] = { NULL, NULL };
-    char *beside = qc_join_path(folder, "qc");
+    char *beside = agx_join_path(folder, "agx");
     if (is_link_to(beside, self)) {
         links[0] = beside;
     } else {
@@ -300,8 +300,8 @@ int qc_uninstall(int argc, char **argv)
     }
 
     char *home = invoking_home();
-    char *pro_dir = home != NULL ? qc_join_path(home, ".quietclaude") : NULL;
-    char *pro_binary = pro_dir != NULL ? qc_join_path(pro_dir, "pro") : NULL;
+    char *pro_dir = home != NULL ? agx_join_path(home, ".agentgear") : NULL;
+    char *pro_binary = pro_dir != NULL ? agx_join_path(pro_dir, "pro") : NULL;
     int has_pro_binary = pro_binary != NULL && exists(pro_binary);
     struct stat dir_stat;
     int pro_dir_present = pro_dir != NULL && lstat(pro_dir, &dir_stat) == 0;
@@ -343,12 +343,12 @@ int qc_uninstall(int argc, char **argv)
     }
 
     for (int i = 0; i < 3; i++) {
-        char *check = i == 0 ? qc_xstrdup(folder) : (links[i - 1] != NULL ? dir_of(links[i - 1]) : NULL);
+        char *check = i == 0 ? agx_xstrdup(folder) : (links[i - 1] != NULL ? dir_of(links[i - 1]) : NULL);
         if (check != NULL && access(check, W_OK) != 0) {
-            fprintf(stderr, "quietclaude: %s is not writable. Run: sudo qc uninstall%s%s\n", check,
+            fprintf(stderr, "agentgear: %s is not writable. Run: sudo agx uninstall%s%s\n", check,
                     options.purge ? " --purge" : "", options.yes ? " --yes" : "");
             free(check);
-            result = QC_EXIT_FAIL;
+            result = AGX_EXIT_FAIL;
             goto done;
         }
         free(check);
@@ -357,13 +357,13 @@ int qc_uninstall(int argc, char **argv)
     if (options.purge && !options.yes) {
         int answer = confirm_purge(pro_dir);
         if (answer < 0) {
-            fprintf(stderr, "quietclaude: --purge needs a terminal to ask you first. Add --yes to skip the question.\n");
-            result = QC_EXIT_FAIL;
+            fprintf(stderr, "agentgear: --purge needs a terminal to ask you first. Add --yes to skip the question.\n");
+            result = AGX_EXIT_FAIL;
             goto done;
         }
         if (answer == 0) {
-            fprintf(stderr, "quietclaude: nothing was deleted.\n");
-            result = QC_EXIT_FAIL;
+            fprintf(stderr, "agentgear: nothing was deleted.\n");
+            result = AGX_EXIT_FAIL;
             goto done;
         }
     }
@@ -373,7 +373,7 @@ int qc_uninstall(int argc, char **argv)
             printf("Deleted the folder %s\n", pro_dir);
             pro_dir_present = 0;
         } else {
-            fprintf(stderr, "quietclaude: could not delete %s\n", pro_dir);
+            fprintf(stderr, "agentgear: could not delete %s\n", pro_dir);
             failures++;
         }
     } else if (has_pro_binary) {
@@ -392,17 +392,17 @@ int qc_uninstall(int argc, char **argv)
     printf("The name claude goes back to Claude Code. Run 'hash -r' or open a new terminal.\n");
     printf("If you added an alias for claude to your shell profile, remove that line too.\n");
     if (has_memory_binary && home != NULL) {
-        char *claude_json = qc_join_path(home, ".claude.json");
-        if (file_contains(claude_json, "\"qc-memory\"")) {
-            printf("Claude Code still lists qc-memory. Remove it with: claude mcp remove --scope user qc-memory\n");
+        char *claude_json = agx_join_path(home, ".claude.json");
+        if (file_contains(claude_json, "\"agx-memory\"")) {
+            printf("Claude Code still lists agx-memory. Remove it with: claude mcp remove --scope user agx-memory\n");
         }
         free(claude_json);
     }
     if (pro_dir_present) {
-        printf("Left alone: %s (your memories, and QuietClaude Pro's licence, profiles and sync files).\n", pro_dir);
+        printf("Left alone: %s (your memories, and AgentGear Pro's licence, profiles and sync files).\n", pro_dir);
         printf("Delete it yourself if you no longer want it: rm -rf %s\n", pro_dir);
     }
-    result = failures > 0 ? QC_EXIT_FAIL : 0;
+    result = failures > 0 ? AGX_EXIT_FAIL : 0;
 
 done:
     free(self);

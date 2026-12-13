@@ -22,11 +22,11 @@ def visible(data: bytes) -> bytes:
 
 
 def main() -> int:
-    binary = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "qc")
+    binary = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(ROOT, "agx")
     cwd = sys.argv[2] if len(sys.argv) > 2 else ROOT
     env = dict(os.environ)
     env["TERM"] = "xterm-256color"
-    env.pop("QUIETCLAUDE_CLAUDE_PATH", None)
+    env.pop("AGENTGEAR_CLAUDE_PATH", None)
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(cwd)
@@ -64,7 +64,7 @@ def main() -> int:
         pass
     os.close(fd)
 
-    raw_path = os.path.join(os.environ.get("TMPDIR", "/tmp"), "qc-pty-check.bin")
+    raw_path = os.path.join(os.environ.get("TMPDIR", "/tmp"), "agx-pty-check.bin")
     with open(raw_path, "wb") as fh:
         fh.write(output)
 
@@ -74,7 +74,7 @@ def main() -> int:
     notice = b"Transcript" in output or b"Try" in output
     print(f"cwd: {cwd}")
     print(f"captured {len(output)} bytes (saved to {raw_path})")
-    removed = output.count(b"[quietclaude] removed banner")
+    removed = output.count(b"[agentgear] removed banner")
     if removed:
         print(f"debug reports: {removed} removal(s)")
     print(f"trust prompt shown: {trust}")

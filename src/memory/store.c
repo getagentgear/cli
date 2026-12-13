@@ -14,12 +14,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-struct qc_memory_store {
+struct agx_memory_store {
     sqlite3 *db;
 };
 
 /* Schema steps, applied in order and never edited once released: a free user may open a file
- * from any older qc-memory, so every step must still run on it. Index = the version it creates. */
+ * from any older agx-memory, so every step must still run on it. Index = the version it creates. */
 static const char *const MIGRATIONS[] = {
     NULL,
     "CREATE TABLE memories ("
@@ -45,9 +45,9 @@ static const char *const MIGRATIONS[] = {
     "CREATE TRIGGER memories_au AFTER UPDATE OF content ON memories BEGIN"
     " INSERT INTO memories_fts(memories_fts, rowid, content) VALUES ('delete', old.n, old.content);"
     " INSERT INTO memories_fts(rowid, content) VALUES (new.n, new.content); END;",
-#ifdef QC_MEMORY_TESTING
+#ifdef AGX_MEMORY_TESTING
     /* Only in the testing build: proves an older file is carried forward by a newer binary. */
-    "ALTER TABLE memories ADD COLUMN qc_test_column TEXT;",
+    "ALTER TABLE memories ADD COLUMN agx_test_column TEXT;",
 #endif
 };
 
@@ -65,18 +65,18 @@ static void set_error(const char *fmt, ...)
     va_end(ap);
 }
 
-static int db_error(qc_memory_store *store, const char *what)
+static int db_error(agx_memory_store *store, const char *what)
 {
     set_error("%s: %s", what, sqlite3_errmsg(store->db));
     return -1;
 }
 
-const char *qc_store_error(void)
+const char *agx_store_error(void)
 {
     return g_error;
 }
 
-static int exec(qc_memory_store *store, const char *sql)
+static int exec(agx_memory_store *store, const char *sql)
 {
     char *message = NULL;
     if (sqlite3_exec(store->db, sql, NULL, NULL, &message) != SQLITE_OK) {
@@ -87,7 +87,7 @@ static int exec(qc_memory_store *store, const char *sql)
     return 0;
 }
 
-static int read_version(qc_memory_store *store, int *version)
+static int read_version(agx_memory_store *store, int *version)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(store->db, "SELECT version FROM schema_version", -1, &st, NULL) != SQLITE_OK) {
@@ -98,7 +98,7 @@ static int read_version(qc_memory_store *store, int *version)
     return 0;
 }
 
-static int migrate(qc_memory_store *store)
+static int migrate(agx_memory_store *store)
 {
     if (exec(store, "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)") != 0) {
         return -1;
@@ -108,7 +108,7 @@ static int migrate(qc_memory_store *store)
         return -1;
     }
     if (version > SCHEMA_VERSION) {
-        set_error("this memory file was written by a newer qc-memory (schema %d, this one knows %d); update qc-memory",
+        set_error("this memory file was written by a newer agx-memory (schema %d, this one knows %d); update agx-memory",
                   version, SCHEMA_VERSION);
         return -1;
     }
@@ -138,11 +138,11 @@ static int migrate(qc_memory_store *store)
     return exec(store, "COMMIT");
 }
 
-int qc_store_open(const char *path, qc_memory_store **out)
+int agx_store_open(const char *path, agx_memory_store **out)
 {
     *out = NULL;
     mode_t old = umask(077);
-    qc_memory_store *store = calloc(1, sizeof *store);
+    agx_memory_store *store = calloc(1, sizeof *store);
     if (store == NULL) {
         umask(old);
         set_error("out of memory");
@@ -170,7 +170,7 @@ int qc_store_open(const char *path, qc_memory_store **out)
     return 0;
 }
 
-void qc_store_close(qc_memory_store *store)
+void agx_store_close(agx_memory_store *store)
 {
     if (store != NULL) {
         sqlite3_close(store->db);
@@ -178,7 +178,7 @@ void qc_store_close(qc_memory_store *store)
     }
 }
 
-int qc_store_schema_version(qc_memory_store *store)
+int agx_store_schema_version(agx_memory_store *store)
 {
     int version = 0;
     return read_version(store, &version) == 0 ? version : -1;
@@ -192,7 +192,7 @@ static char *dup_text(sqlite3_stmt *st, int col)
     return text != NULL ? strdup((const char *)text) : NULL;
 }
 
-static void read_row(sqlite3_stmt *st, int first, qc_memory *m)
+static void read_row(sqlite3_stmt *st, int first, agx_memory *m)
 {
     memset(m, 0, sizeof *m);
     const unsigned char *id = sqlite3_column_text(st, first);
@@ -209,7 +209,7 @@ static void read_row(sqlite3_stmt *st, int first, qc_memory *m)
     m->superseded_by = dup_text(st, first + 10);
 }
 
-void qc_memory_free(qc_memory *m)
+void agx_memory_free(agx_memory *m)
 {
     if (m == NULL) {
         return;
@@ -226,19 +226,19 @@ void qc_memory_free(qc_memory *m)
     memset(m, 0, sizeof *m);
 }
 
-void qc_memory_list_free(qc_memory_list *list)
+void agx_memory_list_free(agx_memory_list *list)
 {
     for (size_t i = 0; i < list->count; i++) {
-        qc_memory_free(&list->items[i]);
+        agx_memory_free(&list->items[i]);
     }
     free(list->items);
     list->items = NULL;
     list->count = 0;
 }
 
-static int list_push(qc_memory_list *list, sqlite3_stmt *st, int first)
+static int list_push(agx_memory_list *list, sqlite3_stmt *st, int first)
 {
-    qc_memory *grown = realloc(list->items, sizeof(qc_memory) * (list->count + 1));
+    agx_memory *grown = realloc(list->items, sizeof(agx_memory) * (list->count + 1));
     if (grown == NULL) {
         set_error("out of memory");
         return -1;
@@ -248,9 +248,9 @@ static int list_push(qc_memory_list *list, sqlite3_stmt *st, int first)
     return 0;
 }
 
-static int new_id(char out[QC_MEMORY_ID_LEN + 1])
+static int new_id(char out[AGX_MEMORY_ID_LEN + 1])
 {
-    unsigned char bytes[QC_MEMORY_ID_LEN / 2];
+    unsigned char bytes[AGX_MEMORY_ID_LEN / 2];
     int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
     ssize_t got = fd >= 0 ? read(fd, bytes, sizeof bytes) : -1;
     if (fd >= 0) {
@@ -275,7 +275,7 @@ static void bind_text_or_null(sqlite3_stmt *st, int index, const char *value)
     }
 }
 
-static int insert(qc_memory_store *store, const qc_memory *m, const char *id, int replace)
+static int insert(agx_memory_store *store, const agx_memory *m, const char *id, int replace)
 {
     const char *sql = replace ? "INSERT OR REPLACE INTO memories (" COLUMNS ") VALUES (?1,?2,?3,?4,?5,?6,?7,?8,"
                                 "COALESCE(?9, strftime('%Y-%m-%dT%H:%M:%S','now')),?10,?11)"
@@ -304,7 +304,7 @@ static int insert(qc_memory_store *store, const qc_memory *m, const char *id, in
     return rc == SQLITE_DONE ? 0 : db_error(store, "save");
 }
 
-int qc_store_put(qc_memory_store *store, const qc_memory *m, char id_out[QC_MEMORY_ID_LEN + 1])
+int agx_store_put(agx_memory_store *store, const agx_memory *m, char id_out[AGX_MEMORY_ID_LEN + 1])
 {
     for (int attempt = 0; attempt < 3; attempt++) {
         if (new_id(id_out) != 0) {
@@ -319,7 +319,7 @@ int qc_store_put(qc_memory_store *store, const qc_memory *m, char id_out[QC_MEMO
     return -1;
 }
 
-int qc_store_put_exact(qc_memory_store *store, const qc_memory *m, int replace)
+int agx_store_put_exact(agx_memory_store *store, const agx_memory *m, int replace)
 {
     return insert(store, m, m->id, replace);
 }
@@ -367,13 +367,13 @@ static char *fts_query(const char *text)
 
 static int compare_score(const void *a, const void *b)
 {
-    double x = ((const qc_memory *)a)->score;
-    double y = ((const qc_memory *)b)->score;
+    double x = ((const agx_memory *)a)->score;
+    double y = ((const agx_memory *)b)->score;
     return x < y ? 1 : x > y ? -1 : 0;
 }
 
-int qc_store_search(qc_memory_store *store, const char *query, int limit, double fts_weight, double importance_weight,
-                    qc_memory_list *out)
+int agx_store_search(agx_memory_store *store, const char *query, int limit, double fts_weight, double importance_weight,
+                    agx_memory_list *out)
 {
     out->items = NULL;
     out->count = 0;
@@ -405,7 +405,7 @@ int qc_store_search(qc_memory_store *store, const char *query, int limit, double
         double strength = -sqlite3_column_double(st, 0);
         if (list_push(out, st, 1) != 0) {
             sqlite3_finalize(st);
-            qc_memory_list_free(out);
+            agx_memory_list_free(out);
             return -1;
         }
         out->items[out->count - 1].fts_score = strength;
@@ -415,24 +415,24 @@ int qc_store_search(qc_memory_store *store, const char *query, int limit, double
     }
     sqlite3_finalize(st);
     if (rc != SQLITE_DONE) {
-        qc_memory_list_free(out);
+        agx_memory_list_free(out);
         return db_error(store, "search");
     }
     for (size_t i = 0; i < out->count; i++) {
-        qc_memory *m = &out->items[i];
+        agx_memory *m = &out->items[i];
         m->fts_score = best > 0 ? m->fts_score / best : 0;
         m->score = fts_weight * m->fts_score + importance_weight * m->importance;
     }
-    qsort(out->items, out->count, sizeof(qc_memory), compare_score);
+    qsort(out->items, out->count, sizeof(agx_memory), compare_score);
     while (limit >= 0 && out->count > (size_t)limit) {
-        qc_memory_free(&out->items[--out->count]);
+        agx_memory_free(&out->items[--out->count]);
     }
     return 0;
 }
 
 /* ---------- single memories ---------- */
 
-int qc_store_get(qc_memory_store *store, const char *id, qc_memory *out)
+int agx_store_get(agx_memory_store *store, const char *id, agx_memory *out)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(store->db, "SELECT " COLUMNS " FROM memories WHERE id = ?1", -1, &st, NULL) != SQLITE_OK) {
@@ -447,7 +447,7 @@ int qc_store_get(qc_memory_store *store, const char *id, qc_memory *out)
     return rc == SQLITE_ROW ? 0 : rc == SQLITE_DONE ? 1 : db_error(store, "read");
 }
 
-static int run_change(qc_memory_store *store, const char *sql, const char *a, const char *b, const char *what)
+static int run_change(agx_memory_store *store, const char *sql, const char *a, const char *b, const char *what)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(store->db, sql, -1, &st, NULL) != SQLITE_OK) {
@@ -465,7 +465,7 @@ static int run_change(qc_memory_store *store, const char *sql, const char *a, co
     return sqlite3_changes(store->db) > 0 ? 0 : 1;
 }
 
-int qc_store_update(qc_memory_store *store, const char *id, const char *content, double importance)
+int agx_store_update(agx_memory_store *store, const char *id, const char *content, double importance)
 {
     sqlite3_stmt *st = NULL;
     if (sqlite3_prepare_v2(store->db,
@@ -489,15 +489,15 @@ int qc_store_update(qc_memory_store *store, const char *id, const char *content,
     return sqlite3_changes(store->db) > 0 ? 0 : 1;
 }
 
-int qc_store_invalidate(qc_memory_store *store, const char *id, const char *replacement)
+int agx_store_invalidate(agx_memory_store *store, const char *id, const char *replacement)
 {
     if (replacement != NULL && replacement[0] != '\0') {
-        qc_memory other;
-        int found = qc_store_get(store, replacement, &other);
+        agx_memory other;
+        int found = agx_store_get(store, replacement, &other);
         if (found != 0) {
             return found;
         }
-        qc_memory_free(&other);
+        agx_memory_free(&other);
         if (strcmp(replacement, id) == 0) {
             return 1;
         }
@@ -512,7 +512,7 @@ int qc_store_invalidate(qc_memory_store *store, const char *id, const char *repl
 
 /* Deletes the row, then merges the search index and folds the write-ahead log into the main file,
  * so the forgotten text is not left behind on disk (secure_delete zeroes the freed pages). */
-int qc_store_forget(qc_memory_store *store, const char *id)
+int agx_store_forget(agx_memory_store *store, const char *id)
 {
     int rc = run_change(store, "DELETE FROM memories WHERE id = ?1", id, NULL, "forget");
     if (rc == 0) {
@@ -558,7 +558,7 @@ static int add_in(sql_buf *b, const char *column, size_t count)
     return failed || sql_add(b, ")");
 }
 
-int qc_store_list(qc_memory_store *store, const qc_list_filter *f, qc_memory_list *out)
+int agx_store_list(agx_memory_store *store, const agx_list_filter *f, agx_memory_list *out)
 {
     out->items = NULL;
     out->count = 0;
@@ -624,19 +624,19 @@ int qc_store_list(qc_memory_store *store, const qc_list_filter *f, qc_memory_lis
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
         if (list_push(out, st, 0) != 0) {
             sqlite3_finalize(st);
-            qc_memory_list_free(out);
+            agx_memory_list_free(out);
             return -1;
         }
     }
     sqlite3_finalize(st);
     if (rc != SQLITE_DONE) {
-        qc_memory_list_free(out);
+        agx_memory_list_free(out);
         return db_error(store, "list");
     }
     return 0;
 }
 
-int qc_store_all(qc_memory_store *store, qc_memory_list *out)
+int agx_store_all(agx_memory_store *store, agx_memory_list *out)
 {
     out->items = NULL;
     out->count = 0;
@@ -649,19 +649,19 @@ int qc_store_all(qc_memory_store *store, qc_memory_list *out)
     while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
         if (list_push(out, st, 0) != 0) {
             sqlite3_finalize(st);
-            qc_memory_list_free(out);
+            agx_memory_list_free(out);
             return -1;
         }
     }
     sqlite3_finalize(st);
     if (rc != SQLITE_DONE) {
-        qc_memory_list_free(out);
+        agx_memory_list_free(out);
         return db_error(store, "export");
     }
     return 0;
 }
 
-int qc_store_stats_get(qc_memory_store *store, qc_store_stats *out)
+int agx_store_stats_get(agx_memory_store *store, agx_store_stats *out)
 {
     memset(out, 0, sizeof *out);
     sqlite3_stmt *st = NULL;
