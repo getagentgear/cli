@@ -20,7 +20,7 @@ jobs:
             asset: agentgear-linux-arm64
           - os: macos-15-intel
             asset: agentgear-darwin-x86_64
-          - os: macos-15
+          - os: macos-14
             asset: agentgear-darwin-arm64
     runs-on: ${{ matrix.os }}
     steps:
